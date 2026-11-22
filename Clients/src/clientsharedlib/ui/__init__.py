@@ -1,33 +1,10 @@
+from clientsharedlib.ui.classes import Command, Response, Info
+from clientsharedlib.ui.types import CommandContainer, CommandResponse, CommandHandler
 from threading import Lock
-from enum import Enum
-from typing import Callable, TypeVarTuple
-from asyncio import sleep
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.containers import VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown
-
-Ts = TypeVarTuple("Ts")
-
-
-class Command(Markdown):
-	"""Markdown for the user prompt."""
-
-
-class Response(Markdown):
-	"""Markdown for the reply from the LLM."""
-
-
-class CommandStatus(Enum):
-	"""Status of a command"""
-
-	Success = 0
-	Failure = 1
-
-
-CommandContainer = dict[str, Callable[[int, *Ts], CommandStatus]]
-CommandHandler = Callable[[int, *Ts], CommandStatus]
-CommandResponse = dict[int, Response]
 
 
 class UI(App):
@@ -50,9 +27,30 @@ class UI(App):
     }
 
     Response {
-        border: wide $success;
-        background: $success 10%;   
-        color: $text;             
+        border: wide $primary;
+        background: $primary 10%;   
+        color: $text;
+        padding: 1 1 0 1;
+    }
+
+    Info {
+        border: wide $primary;
+        background: $primary 10%;
+        color: $text;
+        padding: 1 1 0 1;
+    }
+
+    Warning {
+        border: wide $warning;
+        background: $warning 10%;
+        color: $text;
+        padding: 1 1 0 1;
+    }
+
+    Error {
+        border: wide $error;
+        background: $error 10%;
+        color: $text;
         padding: 1 1 0 1;
     }
     """
@@ -74,20 +72,23 @@ class UI(App):
 		self.call_from_thread(relevant_response.update, "")
 
 	def update_response(self, action_id: int, new_text: str):
-		if action_id not in self._command_responses:
+		relevant_response = self._command_responses.get(action_id)
+
+		if relevant_response is None:
 			return
 
-		relevant_response = self._command_responses[action_id]
+		current_text_lines = relevant_response.source.splitlines()
+		if len(current_text_lines) >= 50:
+			current_text_lines = current_text_lines[1 : len(current_text_lines)]
+		current_text_lines.append(new_text)
 
-		self.call_from_thread(
-			relevant_response.update, f"{relevant_response.source}\n{new_text}"
-		)
+		self.call_from_thread(relevant_response.update, "  \n".join(current_text_lines))
 
 	def compose(self) -> ComposeResult:
 		"""Orchestrate the UI components"""
 		yield Header()
 		with VerticalScroll(id="chat-view"):
-			yield Response("===Interface Initializing===")
+			yield Info("===Interface Initializing===")
 		yield Input(placeholder="Type your commands here!")
 		yield Footer()
 
