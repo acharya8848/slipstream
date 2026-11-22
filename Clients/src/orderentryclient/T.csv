@@ -1,4 +1,4 @@
-Timestamp,Symbol,Price,Qty,Aggressor
+TimeStamp,Symbol,Price,Qty,Aggressor
 09:30:00.190,SYNTH2,248.53,65,B
 09:30:02.051,SYNTH4,34.22,225,S
 09:30:03.496,SYNTH4,34.24,325,S

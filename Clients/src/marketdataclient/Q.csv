@@ -1,4 +1,4 @@
-Timestamp,Symbol,BidPrice,BidQty,AskPrice,AskQty
+TimeStamp,Symbol,BidPrice,BidQty,AskPrice,AskQty
 09:30:00.003,SYNTH3,87.37,55,87.49,50
 09:30:00.160,SYNTH2,248.48,200,248.53,150
 09:30:00.173,SYNTH4,34.18,900,34.19,1100
