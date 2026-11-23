@@ -75,3 +75,6 @@ def test_clientsharedlib_data(tmp_path: Path):
 	### Past end
 	row_dict = tmp_csv_data.next()
 	assert row_dict == None
+	### Reset offset
+	tmp_csv_data.reset()
+	assert tmp_csv_data.row_offset == 0
