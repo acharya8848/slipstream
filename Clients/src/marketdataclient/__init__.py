@@ -1,4 +1,4 @@
-from marketdataclient.row import Row
+from marketdataclient.row import MarketDataClientRow
 from pathlib import Path
 from clientsharedlib.data import Data
 from clientsharedlib.ui import UI
@@ -50,17 +50,19 @@ class MarketDataClientUI:
 
 			i: int = 0
 			while True:
-				next_row_raw = data.next()
+				current_row_raw = data.current()
 				i = i + 1
-				if next_row_raw is None or i >= 10:
+				if current_row_raw is None or i >= 10:
 					break
 
-				next_row = Row.construct_from_dict(next_row_raw)
+				current_row = MarketDataClientRow.construct_from_dict(current_row_raw)
 
 				self._ui.update_response(
 					action_id,
-					f"{next_row.TimeStamp},{next_row.Symbol},{next_row.BidQty},{next_row.BidPrice},{next_row.AskPrice},{next_row.AskQty}",
+					f"{current_row.TimeStamp},{current_row.Symbol},{current_row.BidQty},{current_row.BidPrice},{current_row.AskPrice},{current_row.AskQty}",
 				)
+
+				data.next()
 
 			return CommandStatus.Success
 		except Exception as e:

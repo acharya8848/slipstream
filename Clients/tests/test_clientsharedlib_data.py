@@ -28,7 +28,7 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert tmp_csv_data.row_offset == 0
 	## Next Rows
 	### First row
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict != None
 	assert row_dict.get("Col1", None) != None
 	assert row_dict.get("Col1", None) == "R01"
@@ -36,8 +36,9 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert row_dict.get("Col2", None) == "R02"
 	assert row_dict.get("Col3", None) != None
 	assert row_dict.get("Col3", None) == "R03"
+	tmp_csv_data.next()
 	### Second row
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict != None
 	assert row_dict.get("Col1", None) != None
 	assert row_dict.get("Col1", None) == "R11"
@@ -45,8 +46,9 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert row_dict.get("Col2", None) == "R12"
 	assert row_dict.get("Col3", None) != None
 	assert row_dict.get("Col3", None) == "R13"
+	tmp_csv_data.next()
 	### Third row
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict != None
 	assert row_dict.get("Col1", None) != None
 	assert row_dict.get("Col1", None) == "R21"
@@ -54,8 +56,9 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert row_dict.get("Col2", None) == "R22"
 	assert row_dict.get("Col3", None) != None
 	assert row_dict.get("Col3", None) == "R23"
+	tmp_csv_data.next()
 	### Fourth row
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict != None
 	assert row_dict.get("Col1", None) != None
 	assert row_dict.get("Col1", None) == "R31"
@@ -63,8 +66,9 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert row_dict.get("Col2", None) == "R32"
 	assert row_dict.get("Col3", None) != None
 	assert row_dict.get("Col3", None) == "R33"
+	tmp_csv_data.next()
 	### Last row
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict != None
 	assert row_dict.get("Col1", None) != None
 	assert row_dict.get("Col1", None) == "R41"
@@ -72,8 +76,9 @@ def test_clientsharedlib_data(tmp_path: Path):
 	assert row_dict.get("Col2", None) == "R42"
 	assert row_dict.get("Col3", None) != None
 	assert row_dict.get("Col3", None) == "R43"
+	tmp_csv_data.next()
 	### Past end
-	row_dict = tmp_csv_data.next()
+	row_dict = tmp_csv_data.current()
 	assert row_dict == None
 	### Reset offset
 	tmp_csv_data.reset()

@@ -26,16 +26,18 @@ class Data:
 		self._raw_data = pl.read_csv(csv_path)
 		self._row_offset = 0
 
-	def next(self) -> dict[str, Any] | None:
+	def current(self) -> dict[str, Any] | None:
 		"""Return the next row as a dictionary"""
 		if self._row_offset >= len(self._raw_data):
 			return None
 
 		row = self._raw_data.row(self._row_offset, named=True)
 
-		self._row_offset = self._row_offset + 1
-
 		return row
+
+	def next(self) -> None:
+		"""Shift pointer to point at the next row of data"""
+		self._row_offset = self._row_offset + 1
 
 	def reset(self) -> None:
 		"""Reset the reader to the first row"""
