@@ -1,31 +1,9 @@
-from typing import Any
-from attr import dataclass
+from marketdataclient.row import Row
 from pathlib import Path
 from clientsharedlib.data import Data
 from clientsharedlib.ui import UI
 from clientsharedlib.ui.types import Ts
 from clientsharedlib.ui.classes import CommandStatus
-
-
-@dataclass
-class Row:
-	Timestamp: str
-	Symbol: str
-	BidPrice: float
-	BidQty: float
-	AskPrice: float
-	AskQty: float
-
-	def construct_from_dict(data: dict[str, Any]) -> Row:
-		"""Helper that serializes the given dictionary into the row"""
-		return Row(
-			data["TimeStamp"],
-			data["Symbol"],
-			float(data["BidPrice"]),
-			float(data["BidQty"]),
-			float(data["AskPrice"]),
-			float(data["AskQty"]),
-		)
 
 
 class MarketDataClientUI:
@@ -81,7 +59,7 @@ class MarketDataClientUI:
 
 				self._ui.update_response(
 					action_id,
-					f"{next_row.Timestamp},{next_row.Symbol},{next_row.BidQty},{next_row.BidPrice},{next_row.AskPrice},{next_row.AskQty}",
+					f"{next_row.TimeStamp},{next_row.Symbol},{next_row.BidQty},{next_row.BidPrice},{next_row.AskPrice},{next_row.AskQty}",
 				)
 
 			return CommandStatus.Success
