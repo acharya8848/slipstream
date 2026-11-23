@@ -1,18 +1,33 @@
-from dataclasses import is_dataclass, fields
+from typing import Any
+from dataclasses import dataclass, is_dataclass, fields
 
 RECORDSEPARATOR: bytes = b"\x1e"
 FIELDSEPARATOR: bytes = b"\x1f"
 
 
 class Row:
+	"""
+	Generic row representation that implements serialization.
+
+	Any class that derives from this one will be converted into a dataclass at runtime.
+	"""
+
 	# The set of fields to not include when serializing the row
 	SKIP: set[str] = {"TimeStamp"}
 
-	def serialize(self) -> bytes:
-		"""Convert the row into a series of bytes.
-		Raises TypeError if we are not an instance of a dataclass
-		"""
+	def __init_subclass__(cls, **kwargs: Any) -> None:
+		"""subclass definition hook"""
 
+		# Initialize the subclass with given arguments
+		super().__init_subclass__(**kwargs)
+
+		# Automatically turns every subclass into a dataclass
+		dataclass(cls)
+
+	def serialize(self) -> bytes:
+		"""Convert the row into a series of bytes. Raises TypeError if we are not an instance of a dataclass"""
+
+		# Make the lsp happy
 		if not is_dataclass(self):
 			raise TypeError(
 				f"Unsupported operation. Child type '{type(self).__name__}' must be a dataclass instance."
@@ -26,6 +41,12 @@ class Row:
 
 			field_data = getattr(self, field.name)
 			if isinstance(field_data, str):
+				# Strings longer than 255 characters are not allowed
+				if len(field_data) >= 256:
+					raise ValueError(
+						f"String field '{field.name}' is longer than 255 characters."
+					)
+
 				field_data_bytes = field_data.encode("utf-8", errors="replace")
 				row_bytes = (
 					row_bytes

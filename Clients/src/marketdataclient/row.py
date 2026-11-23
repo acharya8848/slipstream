@@ -1,9 +1,7 @@
 from clientsharedlib.data.rows import Row
 from typing import Any
-from attr import dataclass
 
 
-@dataclass
 class MarketDataClientRow(Row):
 	TimeStamp: str
 	Symbol: str
@@ -15,10 +13,10 @@ class MarketDataClientRow(Row):
 	def construct_from_dict(data: dict[str, Any]) -> MarketDataClientRow:
 		"""Helper that serializes the given dictionary into the row"""
 		return MarketDataClientRow(
-			data["TimeStamp"],
-			data["Symbol"],
-			int(data["BidPrice"].replace(".", "")),
-			int(data["BidQty"].replace(".", "")),
-			int(data["AskPrice"].replace(".", "")),
-			int(data["AskQty"].replace(".", "")),
+			TimeStamp=data["TimeStamp"],  # ty: ignore
+			Symbol=data["Symbol"],  # ty: ignore
+			BidPrice=int(data["BidPrice"].replace(".", "")),  # ty: ignore
+			BidQty=int(data["BidQty"].replace(".", "")),  # ty: ignore
+			AskPrice=int(data["AskPrice"].replace(".", "")),  # ty: ignore
+			AskQty=int(data["AskQty"].replace(".", "")),  # ty: ignore
 		)
