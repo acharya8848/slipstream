@@ -26,7 +26,7 @@ class MarketDataClientRow(Row):
 		timestamp_starttime = np.datetime64(start_time)
 
 		return float(
-			(timestamp_starttime - timestamp_datetime) / (np.timedelta64(1, "ms"))
+			(timestamp_datetime - timestamp_starttime) / (np.timedelta64(1, "ms"))
 		)
 
 	def construct_from_dict(data: dict[str, Any]) -> MarketDataClientRow:

@@ -1,5 +1,7 @@
+import time
 from pathlib import Path
 import traceback
+from datetime import datetime
 
 from clientsharedlib.ui.classes import CommandStatus
 from clientsharedlib.client import AbstractClient
@@ -38,6 +40,7 @@ def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatu
 		)
 
 		i: int = 0
+		current_offset = datetime.strptime("09:30:00.000", "%H:%M:%S.%f")
 		while True:
 			current_row_raw = data.current()
 			i = i + 1
@@ -46,12 +49,24 @@ def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatu
 
 			current_row = MarketDataClientRow.construct_from_dict(current_row_raw)
 
+			ms_till_send = current_row.get_offset_ms(current_offset)
+			start = time.monotonic_ns()
+			if ms_till_send > 1.0:
+				time.sleep(ms_till_send / 1000.0)
+			stop = time.monotonic_ns()
+
+			client.connman.write(current_row.serialize())
+
 			client.ui.update_response(
 				action_id,
-				f"{current_row.TimeStamp},{current_row.Symbol},{current_row.BidQty},{current_row.BidPrice},{current_row.AskPrice},{current_row.AskQty}",
+				f"{current_row.TimeStamp} [{(stop - start) / 1000000} ms] => {current_row.Symbol},{current_row.BidQty},{current_row.BidPrice},{current_row.AskPrice},{current_row.AskQty}",
 			)
 
 			data.next()
+			current_offset = datetime.strptime(current_row.TimeStamp, "%H:%M:%S.%f")
+
+		# Disconnect from remote
+		client.connman.disconnect()
 
 		return CommandStatus.Success
 	except Exception as e:
