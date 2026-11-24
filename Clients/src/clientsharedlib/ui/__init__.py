@@ -1,3 +1,4 @@
+from typing import Protocol
 from clientsharedlib.ui.classes import Command, Response, Info
 from clientsharedlib.ui.types import CommandContainer, CommandResponse, CommandHandler
 from threading import Lock
@@ -7,8 +8,19 @@ from textual.containers import VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown
 
 
-class UI(App):
-	"""Simple command and control TUI"""
+class AbstractUI(Protocol):
+	"""Implementation contract for the UI"""
+
+	def set_title(self, title: str) -> None: ...
+	def register_command(self, commands: list[str], action: CommandHandler) -> None: ...
+	def clear_response(self, action_id: int) -> None: ...
+	def update_response(self, action_id: int, new_text: str) -> None: ...
+	def run(self) -> None: ...
+	def exit(self) -> None: ...
+
+
+class DefaultUI(App):
+	"""Simple default command and control TUI"""
 
 	__ID: int = 0
 	__IDLOCK: Lock = Lock()
@@ -114,9 +126,9 @@ class UI(App):
 			return
 
 		id: int
-		with UI.__IDLOCK:
-			UI.__ID += 1
-			id = UI.__ID
+		with DefaultUI.__IDLOCK:
+			DefaultUI.__ID += 1
+			id = DefaultUI.__ID
 
 		self._command_responses[id] = response
 		self._commands[command](id, *args)

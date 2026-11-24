@@ -1,18 +1,18 @@
 from marketdataclient.row import MarketDataClientRow
 from pathlib import Path
 from clientsharedlib.data import Data
-from clientsharedlib.ui import UI
+from clientsharedlib.ui import DefaultUI, AbstractUI
 from clientsharedlib.ui.types import Ts
 from clientsharedlib.ui.classes import CommandStatus
 
 
 class MarketDataClientUI:
 	@property
-	def ui(self) -> UI:
+	def ui(self) -> AbstractUI:
 		return self._ui
 
-	def __init__(self):
-		self._ui = UI()
+	def __init__(self, ui: AbstractUI):
+		self._ui = ui
 		self._ui.set_title("Market Data Client")
 		self.register_commands()
 
@@ -97,5 +97,6 @@ class MarketDataClientUI:
 
 
 def main():
-	market_data_client = MarketDataClientUI()
+	market_data_client_UI = DefaultUI()
+	market_data_client = MarketDataClientUI(ui=market_data_client_UI)
 	market_data_client.run()
