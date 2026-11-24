@@ -15,8 +15,8 @@ class MarketDataClientRow(Row):
 		return MarketDataClientRow(
 			TimeStamp=data["TimeStamp"],  # ty: ignore
 			Symbol=data["Symbol"],  # ty: ignore
-			BidPrice=int(data["BidPrice"].replace(".", "")),  # ty: ignore
-			BidQty=int(data["BidQty"].replace(".", "")),  # ty: ignore
-			AskPrice=int(data["AskPrice"].replace(".", "")),  # ty: ignore
-			AskQty=int(data["AskQty"].replace(".", "")),  # ty: ignore
+			BidPrice=int(str(data["BidPrice"]).replace(".", "")),  # ty: ignore
+			BidQty=int(str(data["BidQty"]).replace(".", "")),  # ty: ignore
+			AskPrice=int(str(data["AskPrice"]).replace(".", "")),  # ty: ignore
+			AskQty=int(str(data["AskQty"]).replace(".", "")),  # ty: ignore
 		)
