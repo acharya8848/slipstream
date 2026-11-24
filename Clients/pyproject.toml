@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "numpy>=2.5.5",
     "polars>=2.1.0",
     "textual>=8.2.8",
 ]

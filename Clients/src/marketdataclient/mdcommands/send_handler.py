@@ -25,10 +25,13 @@ def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatu
 	)
 
 	try:
-		destination_host, destination_port = destination.split(":")
+		client.connman.connect(destination)
+		client.ui.update_response(
+			action_id,
+			f"[SEND]: Connected to remote '{destination}';",
+		)
 
 		data = Data((client.moduledir / data_file).resolve())
-
 		client.ui.update_response(
 			action_id,
 			f"[SEND]: Data location resolves to '{data.csv_path}';",

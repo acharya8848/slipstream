@@ -1,5 +1,9 @@
-from clientsharedlib.data.rows import Row
 from typing import Any
+from datetime import datetime
+
+import numpy as np
+
+from clientsharedlib.data.rows import Row
 
 
 class MarketDataClientRow(Row):
@@ -9,6 +13,21 @@ class MarketDataClientRow(Row):
 	BidQty: int
 	AskPrice: int
 	AskQty: int
+
+	def get_offset_ms(self, start_time: datetime) -> float:
+		"""Compute offset of stored timestamp against the given start time.
+
+		Params:
+			start_time: Datetime object (Ex: datetime.strptime("09:30:00.000", "%H:%M:%S.%f"))
+		"""
+		timestamp_datetime = np.datetime64(
+			datetime.strptime(self.TimeStamp, "%H:%M:%S.%f")
+		)
+		timestamp_starttime = np.datetime64(start_time)
+
+		return float(
+			(timestamp_starttime - timestamp_datetime) / (np.timedelta64(1, "ms"))
+		)
 
 	def construct_from_dict(data: dict[str, Any]) -> MarketDataClientRow:
 		"""Helper that serializes the given dictionary into the row"""
