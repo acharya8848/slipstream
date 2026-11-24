@@ -1,5 +1,5 @@
 from typing import Protocol
-from clientsharedlib.ui.classes import Command, Response, Info
+from clientsharedlib.ui.classes import Command, Response, Info, CommandStatus
 from clientsharedlib.ui.types import CommandContainer, CommandResponse, CommandHandler
 from threading import Lock
 from textual import on, work
@@ -11,7 +11,6 @@ from textual.widgets import Footer, Header, Input, Markdown
 class AbstractUI(Protocol):
 	"""Implementation contract for the UI"""
 
-	def set_title(self, title: str) -> None: ...
 	def register_command(self, commands: list[str], action: CommandHandler) -> None: ...
 	def clear_response(self, action_id: int) -> None: ...
 	def update_response(self, action_id: int, new_text: str) -> None: ...
@@ -67,9 +66,17 @@ class DefaultUI(App):
     }
     """
 
-	def set_title(self, title: str):
-		"""Set the title for the UI"""
+	def __init__(self, title: str, *args, **kwargs):
+		super().__init__(*args, **kwargs)
 		self.title = title
+
+		# Register the exit command by default
+		self._commands = {"exit": (lambda _, *__: self.exit_command())}
+		self._commands["quit"] = lambda _, *__: self.exit_command()
+
+	def exit_command(self) -> CommandStatus:
+		self.exit()
+		return CommandStatus.Success
 
 	def register_command(self, commands: list[str], action: CommandHandler):
 		for command in commands:
