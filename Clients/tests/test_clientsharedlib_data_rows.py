@@ -29,22 +29,16 @@ def test_clientsharedlib_data_row_serializationhappypath():
 		RECORDSEPARATOR  # Bytes start
 		+ b"\x01\x00\x00\x00"  # First string piece
 		+ b"\x61"  # 'a' = 0x61 (ASCII)
-		+ FIELDSEPARATOR
 		+ b"\x01\x00\x00\x00"  # Second string piece
 		+ b"\x62"  # 'b' = 0x62 (ASCII)
-		+ FIELDSEPARATOR
 		+ b"\x01\x00\x00\x00"  # Third string piece
 		+ b"\x63"  # 'c' = 0x63 (ASCII)
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x00\x00\x00\x00"  # 0
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x01\x00\x00\x00"  # 1
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x02\x00\x00\x00"  # 'c' = 0x63 (ASCII)
-		+ FIELDSEPARATOR
 		+ RECORDSEPARATOR  # Bytes end
 	)
 
@@ -70,22 +64,16 @@ def test_clientsharedlib_data_row_serializesemptystrings():
 		RECORDSEPARATOR  # Bytes start
 		+ b"\x00\x00\x00\x00"  # First string piece
 		+ b""  # ''
-		+ FIELDSEPARATOR
 		+ b"\x01\x00\x00\x00"  # Second string piece
 		+ b"\x62"  # 'b' = 0x62 (ASCII)
-		+ FIELDSEPARATOR
 		+ b"\x00\x00\x00\x00"  # Third string piece
 		+ b""  # ''
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x00\x00\x00\x00"  # 0
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x01\x00\x00\x00"  # 1
-		+ FIELDSEPARATOR
 		+ b"\x04\x00\x00\x00"  # Length of int
 		+ b"\x02\x00\x00\x00"  # 'c' = 0x63 (ASCII)
-		+ FIELDSEPARATOR
 		+ RECORDSEPARATOR  # Bytes end
 	)
 

@@ -52,14 +52,12 @@ class Row:
 					row_bytes
 					+ len(field_data_bytes).to_bytes(4, byteorder="little")
 					+ field_data_bytes
-					+ FIELDSEPARATOR
 				)
 			elif isinstance(field_data, int):
 				row_bytes = (
 					row_bytes
 					+ b"\x04\x00\x00\x00"  # Integers are always 4 bytes in length
 					+ field_data.to_bytes(4, byteorder="little")
-					+ FIELDSEPARATOR
 				)
 			else:
 				raise TypeError(
