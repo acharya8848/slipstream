@@ -1,7 +1,9 @@
+from clientsharedlib.utils import Utils
 from socket import socket, AF_INET, SOCK_STREAM
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 
+@runtime_checkable
 class AbstractConnMan(Protocol):
 	"""Implementation contract for the connection manager"""
 
@@ -11,6 +13,7 @@ class AbstractConnMan(Protocol):
 	def recv(self) -> bytes: ...
 
 
+@Utils.enforce_protocol(AbstractConnMan)
 class DefaultConnMan:
 	"""Default connection manager implementation."""
 

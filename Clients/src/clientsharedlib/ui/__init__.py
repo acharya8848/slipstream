@@ -1,4 +1,5 @@
-from typing import Protocol
+from clientsharedlib.utils import Utils
+from typing import Protocol, runtime_checkable
 from clientsharedlib.ui.classes import Command, Response, Info, CommandStatus
 from clientsharedlib.ui.types import CommandContainer, CommandResponse, CommandHandler
 from threading import Lock
@@ -8,6 +9,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import Footer, Header, Input, Markdown
 
 
+@runtime_checkable
 class AbstractUI(Protocol):
 	"""Implementation contract for the UI"""
 
@@ -18,6 +20,7 @@ class AbstractUI(Protocol):
 	def exit(self) -> None: ...
 
 
+@Utils.enforce_protocol(AbstractUI)
 class DefaultUI(App):
 	"""Simple default command and control TUI"""
 

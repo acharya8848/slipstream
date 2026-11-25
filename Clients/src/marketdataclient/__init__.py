@@ -1,3 +1,5 @@
+from clientsharedlib.client import AbstractClient
+from clientsharedlib.utils import Utils
 from typing import Protocol
 from clientsharedlib.connman import AbstractConnMan, DefaultConnMan
 from marketdataclient.row import MarketDataClientRow
@@ -10,6 +12,7 @@ from clientsharedlib.ui.classes import CommandStatus
 from .mdcommands import MDCommands
 
 
+@Utils.enforce_protocol(AbstractClient)
 class MarketDataClient:
 	@property
 	def ui(self) -> AbstractUI:

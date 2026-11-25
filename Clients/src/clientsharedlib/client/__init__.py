@@ -1,9 +1,10 @@
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from pathlib import Path
 from clientsharedlib.connman import AbstractConnMan
 from clientsharedlib.ui import AbstractUI
 
 
+@runtime_checkable
 class AbstractClient(Protocol):
 	"""Implementation contract for a client"""
 
