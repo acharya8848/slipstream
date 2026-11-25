@@ -80,4 +80,5 @@ def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatu
 		)
 		for traceback_line in traceback.format_exc().splitlines():
 			client.ui.update_response(action_id, traceback_line)
+		client.connman.disconnect()
 		return CommandStatus.Failure
