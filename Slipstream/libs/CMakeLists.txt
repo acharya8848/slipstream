@@ -1,0 +1,12 @@
+# Order book library
+
+# # Register library
+add_library(order_book order_book/order_book.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::order_book ALIAS order_book)
+# # Link to root project options
+target_link_libraries(order_book PUBLIC project_options)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  order_book
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/order_book/include>)
