@@ -1,0 +1,33 @@
+#pragma once
+
+#include <memory>
+
+class EPoll {
+  public:
+	/**
+	 * Default constructor
+	 */
+	EPoll();
+
+	/**
+	 * Default destructor
+	 */
+	~EPoll();
+
+	/**
+	 * Helper that blocks execution until the other side signals
+	 * Note that this will block execution until either there is an event, there is an OS signal, or the timeout is exceeded (if not -1)
+	 * @param timeout The maximum amount of time to wait in milliseconds; uses monotonic clock; defaults to -1
+	 */
+	void wait_ready_signal(int);
+
+	/**
+	 * Helper to send the signal that data is available to the other side
+	 */
+	void send_ready_signal();
+
+  private:
+	// Hide OS interaction
+	struct impl;
+	std::unique_ptr<impl> pImpl;
+};

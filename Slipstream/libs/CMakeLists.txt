@@ -10,3 +10,16 @@ target_link_libraries(order_book PUBLIC project_options)
 target_include_directories(
   order_book
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/order_book/include>)
+
+# EPoll (linux) abstraction
+
+# # Register library
+add_library(poll_lib poll_lib/poll_lib.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::poll_lib ALIAS poll_lib)
+# # Link to root project options
+target_link_libraries(poll_lib PUBLIC project_options)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  poll_lib
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/poll_lib/include>)
