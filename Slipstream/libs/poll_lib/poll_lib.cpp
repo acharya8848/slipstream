@@ -1,7 +1,10 @@
+#include <format>
 #include <memory>
 #include <stdexcept>
 
 extern "C" {
+#include <errno.h>
+#include <fcntl.h>
 #include <sys/epoll.h>
 #include <unistd.h>
 }
@@ -18,9 +21,19 @@ struct PipeFDs {
 
 struct EPoll::impl {
 	/**
+	 * Reusable memory space for event storage
+	 */
+	epoll_event ev;
+
+	/**
 	 * The pipe to be used for low-level signalling
 	 */
 	PipeFDs pipe_fds;
+
+	/**
+	 * Signal to clean the pipe up
+	 */
+	bool pipe_needs_cleaning{false};
 
 	/**
 	 * Integer file-director corresponding to the epoll instance
@@ -33,21 +46,21 @@ struct EPoll::impl {
 	impl() {
 		// Create the epoll fd
 		epoll_fd = epoll_create1(0);
-		if(epoll_fd == -1) { throw std::runtime_error("Unable to create an epoll instance."); }
+		if(epoll_fd == -1) { throw std::runtime_error(std::format("Unable to create an epoll instance; ERRNO: {}", errno)); }
 
 		// Create the signalling pipe
 		int pipefd[2];
 		if(pipe2(pipefd, O_NONBLOCK | O_CLOEXEC) == -1) {
 			close(epoll_fd);
-			throw std::runtime_error("Unable to create a pipe instance.");
+			throw std::runtime_error(std::format("Unable to create a pipe instance; ERRNO: {}", errno));
 		}
 		pipe_fds = {.readfd = pipefd[0], .writefd = pipefd[1]};
 
 		// Connect the epoll instance with the newly created pipe
-		struct epoll_event ev{.events = EPOLLIN | EPOLLET, .data{.fd = pipe_fds.readfd}};
+		ev = {.events = EPOLLIN | EPOLLET, .data{.fd = pipe_fds.readfd}};
 		if(epoll_ctl(epoll_fd, EPOLL_CTL_ADD, pipe_fds.readfd, &ev) == -1) {
 			close(epoll_fd);
-			throw std::runtime_error("Failed to connect the epoll instance with the pipe.");
+			throw std::runtime_error(std::format("Failed to connect the epoll instance with the pipe; ERRNO: {}", errno));
 		}
 	}
 
@@ -65,18 +78,21 @@ struct EPoll::impl {
 };
 
 EPoll::EPoll() : pImpl{std::make_unique<impl>()} {}
+EPoll::~EPoll() {}
 
-void EPoll::wait_ready_signal(int timeout = -1) {
+bool EPoll::wait_ready_signal(int timeout = -1) {
 	// Wait for a signal from the write side
-	struct epoll_event ev;
-	epoll_wait(pImpl->epoll_fd, &ev, 1, timeout);
+	return (epoll_wait(pImpl->epoll_fd, &(pImpl->ev), 1, timeout) == 1 ? true : false);
 }
 
 void EPoll::send_ready_signal() {
 	// Simple byte write to signal whatever is waiting on the other end
 	write(pImpl->pipe_fds.writefd, "\x1", 1);
 
-	// Clean the pipe
-	char byte;
-	read(pImpl->pipe_fds.writefd, &byte, 1);
+	// Clean the pipe starting with the second signal
+	if(pImpl->pipe_needs_cleaning) {
+		char byte;
+		read(pImpl->pipe_fds.readfd, &byte, 1);
+	}
+	pImpl->pipe_needs_cleaning = true;
 }

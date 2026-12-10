@@ -2,6 +2,9 @@
 
 #include <memory>
 
+/**
+ * Simple abstraction over the linux epoll interface
+ */
 class EPoll {
   public:
 	/**
@@ -18,8 +21,9 @@ class EPoll {
 	 * Helper that blocks execution until the other side signals
 	 * Note that this will block execution until either there is an event, there is an OS signal, or the timeout is exceeded (if not -1)
 	 * @param timeout The maximum amount of time to wait in milliseconds; uses monotonic clock; defaults to -1
+	 * @returns False if the timeout was hit, true otherwise
 	 */
-	void wait_ready_signal(int);
+	bool wait_ready_signal(int);
 
 	/**
 	 * Helper to send the signal that data is available to the other side

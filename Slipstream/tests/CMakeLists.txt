@@ -12,3 +12,9 @@ add_executable(order_book_tests order_book/tests.cpp)
 target_link_libraries(order_book_tests PRIVATE order_book)
 target_link_libraries(order_book_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(order_book_tests)
+
+# EPoll abstraction testing
+add_executable(poll_lib_tests poll_lib/tests.cpp)
+target_link_libraries(poll_lib_tests PRIVATE poll_lib)
+target_link_libraries(poll_lib_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(poll_lib_tests)
