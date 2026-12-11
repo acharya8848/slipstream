@@ -23,3 +23,18 @@ target_link_libraries(poll_lib PUBLIC project_options)
 target_include_directories(
   poll_lib
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/poll_lib/include>)
+
+# Single Producer Single Consumer lock free queue library
+
+# # Regitser library
+add_library(spsc_queue spsc_queue/spsc_queue.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::spsc_queue ALIAS spsc_queue)
+# # Link to root project options
+target_link_libraries(spsc_queue PUBLIC project_options)
+# # Link to EPoll library
+target_link_libraries(spsc_queue PRIVATE poll_lib)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  spsc_queue
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/spsc_queue/include>)
