@@ -1,7 +1,7 @@
 #include <benchmark/registration.h>
 #include <benchmark/state.h>
 
-#include "poll_lib.hpp"
+#include "poll_lib/poll_lib.hpp"
 
 // Single global instance to be shared across benchmarks
 EPoll epoll;

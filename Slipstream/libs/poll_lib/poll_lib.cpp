@@ -9,7 +9,7 @@ extern "C" {
 #include <unistd.h>
 }
 
-#include "poll_lib.hpp"
+#include "poll_lib/poll_lib.hpp"
 
 /**
  * Simple abstraction to represent a pipe with its read and write heads
