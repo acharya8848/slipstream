@@ -23,7 +23,7 @@ class EPoll {
 	 * @param timeout The maximum amount of time to wait in milliseconds; uses monotonic clock; defaults to -1
 	 * @returns False if the timeout was hit, true otherwise
 	 */
-	bool wait_ready_signal(int);
+	bool wait_ready_signal(int = -1);
 
 	/**
 	 * Helper to send the signal that data is available to the other side

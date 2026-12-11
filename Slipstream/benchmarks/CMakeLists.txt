@@ -10,7 +10,13 @@ set(BENCHMARK_ENABLE_TESTING
 FetchContent_MakeAvailable(googlebenchmark)
 
 # Register benchmarks
-add_executable(order_book_benchmarks order_book/benchmarks.cpp)
 
+# # OrderBook
+add_executable(order_book_benchmarks order_book/benchmarks.cpp)
 target_link_libraries(order_book_benchmarks PRIVATE benchmark::benchmark)
 target_link_libraries(order_book_benchmarks PRIVATE order_book)
+
+# # PollLib
+add_executable(poll_lib_benchmarks poll_lib/benchmarks.cpp)
+target_link_libraries(poll_lib_benchmarks PRIVATE benchmark::benchmark)
+target_link_libraries(poll_lib_benchmarks PRIVATE poll_lib)

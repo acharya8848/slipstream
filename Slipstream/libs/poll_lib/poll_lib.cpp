@@ -80,7 +80,7 @@ struct EPoll::impl {
 EPoll::EPoll() : pImpl{std::make_unique<impl>()} {}
 EPoll::~EPoll() {}
 
-bool EPoll::wait_ready_signal(int timeout = -1) {
+bool EPoll::wait_ready_signal(int timeout) {
 	// Wait for a signal from the write side
 	return (epoll_wait(pImpl->epoll_fd, &(pImpl->ev), 1, timeout) == 1 ? true : false);
 }
