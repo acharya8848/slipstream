@@ -77,7 +77,7 @@ epoll_event ev;
 EPoll::EPoll() : pImpl{std::make_unique<impl>()} {}
 EPoll::~EPoll() {}
 
-bool EPoll::wait_ready_signal(int timeout) {
+bool EPoll::wait_ready_signal(const int &timeout) {
 	// Wait for a signal from the write side
 	return (epoll_wait(pImpl->epoll_fd, &ev, 1, timeout) == 1 ? true : false);
 }
