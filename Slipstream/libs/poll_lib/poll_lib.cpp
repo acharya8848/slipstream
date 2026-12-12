@@ -21,11 +21,6 @@ struct PipeFDs {
 
 struct EPoll::impl {
 	/**
-	 * Reusable memory space for event storage
-	 */
-	epoll_event ev;
-
-	/**
 	 * The pipe to be used for low-level signalling
 	 */
 	PipeFDs pipe_fds;
@@ -54,8 +49,8 @@ struct EPoll::impl {
 		}
 
 		// Connect the epoll instance with the newly created pipe
-		ev = {.events = EPOLLIN | EPOLLET, .data{.fd = pipe_fds.readfd}};
-		if(epoll_ctl(epoll_fd, EPOLL_CTL_ADD, pipe_fds.readfd, &ev) == -1) {
+		struct epoll_event event{.events = EPOLLIN | EPOLLET, .data{.fd = pipe_fds.readfd}};
+		if(epoll_ctl(epoll_fd, EPOLL_CTL_ADD, pipe_fds.readfd, &event) == -1) {
 			close(epoll_fd);
 			throw std::runtime_error(std::format("Failed to connect the epoll instance with the pipe; ERRNO: {}", errno));
 		}
@@ -74,12 +69,17 @@ struct EPoll::impl {
 	}
 };
 
+/**
+ * Reusable memory space for event storage
+ */
+epoll_event ev;
+
 EPoll::EPoll() : pImpl{std::make_unique<impl>()} {}
 EPoll::~EPoll() {}
 
 bool EPoll::wait_ready_signal(int timeout) {
 	// Wait for a signal from the write side
-	return (epoll_wait(pImpl->epoll_fd, &(pImpl->ev), 1, timeout) == 1 ? true : false);
+	return (epoll_wait(pImpl->epoll_fd, &ev, 1, timeout) == 1 ? true : false);
 }
 
 void EPoll::send_ready_signal() {
