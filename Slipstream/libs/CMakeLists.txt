@@ -27,13 +27,13 @@ target_include_directories(
 # Single Producer Single Consumer lock free queue library
 
 # # Regitser library
-add_library(spsc_queue spsc_queue/spsc_queue.cpp)
+add_library(spsc_queue spsc_queue/include/spsc_queue/spsc_queue.hpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::spsc_queue ALIAS spsc_queue)
+# # Link to EPoll library
+target_link_libraries(spsc_queue PUBLIC poll_lib)
 # # Link to root project options
 target_link_libraries(spsc_queue PUBLIC project_options)
-# # Link to EPoll library
-target_link_libraries(spsc_queue PRIVATE poll_lib)
 # # Expose the 'include' folder to linkers
 target_include_directories(
   spsc_queue

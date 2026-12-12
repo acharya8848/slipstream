@@ -12,7 +12,7 @@ TEST(SPSCQueueLibTest, EmptyQueueBlocksForever) {
 	// Execute
 	std::thread child_thread([&]() { data = spsc_queue.peek(); });
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	child_thread.~thread();
+	child_thread.detach();
 
 	// Validate
 	EXPECT_EQ(-1, data);

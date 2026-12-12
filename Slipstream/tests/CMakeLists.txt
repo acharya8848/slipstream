@@ -21,6 +21,7 @@ gtest_discover_tests(poll_lib_tests)
 
 # SPSC queue testing
 add_executable(spsc_queue_tests spsc_queue/tests.cpp)
+target_link_libraries(spsc_queue_tests PRIVATE poll_lib)
 target_link_libraries(spsc_queue_tests PRIVATE spsc_queue)
 target_link_libraries(spsc_queue_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(spsc_queue_tests)
