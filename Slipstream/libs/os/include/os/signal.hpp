@@ -5,17 +5,17 @@
 /**
  * Simple abstraction over the linux epoll interface
  */
-class EPoll {
+class InterProcessSignal {
   public:
 	/**
 	 * Default constructor
 	 */
-	EPoll();
+	InterProcessSignal();
 
 	/**
 	 * Default destructor
 	 */
-	~EPoll();
+	~InterProcessSignal();
 
 	/**
 	 * Helper that blocks execution until the other side signals
@@ -23,15 +23,15 @@ class EPoll {
 	 * @param timeout The maximum amount of time to wait in milliseconds; uses monotonic clock; -1 blocks forever
 	 * @returns False if the timeout was hit, true otherwise
 	 */
-	bool wait_ready_signal(const int &timeout);
+	bool wait_ready(const int &timeout);
 
 	/**
 	 * Helper to send the signal that data is available to the other side
 	 */
-	void send_ready_signal();
+	void send_ready();
 
   private:
-	// Hide OS interaction
-	struct impl;
-	std::unique_ptr<impl> pImpl;
+	// Hide OS interactions
+	struct InterProcessSignalPrivate;
+	std::unique_ptr<InterProcessSignalPrivate> pImpl;
 };

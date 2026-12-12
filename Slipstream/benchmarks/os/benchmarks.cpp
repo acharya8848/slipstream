@@ -1,16 +1,16 @@
 #include <benchmark/registration.h>
 #include <benchmark/state.h>
 
-#include "poll_lib/poll_lib.hpp"
+#include "os/signal.hpp"
 
 // Single global instance to be shared across benchmarks
-EPoll epoll;
+InterProcessSignal signal;
 
 // Maximum signal send throughput
 static void BM_SignalSender(benchmark::State &state) {
 	for(auto _ : state) {
 		// Send a signal
-		epoll.send_ready_signal();
+		signal.send_ready();
 	}
 }
 BENCHMARK(BM_SignalSender);

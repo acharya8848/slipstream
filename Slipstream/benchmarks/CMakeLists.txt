@@ -16,10 +16,10 @@ add_executable(order_book_benchmarks order_book/benchmarks.cpp)
 target_link_libraries(order_book_benchmarks PRIVATE benchmark::benchmark)
 target_link_libraries(order_book_benchmarks PRIVATE order_book)
 
-# # PollLib
-add_executable(poll_lib_benchmarks poll_lib/benchmarks.cpp)
-target_link_libraries(poll_lib_benchmarks PRIVATE benchmark::benchmark)
-target_link_libraries(poll_lib_benchmarks PRIVATE poll_lib)
+# # OS
+add_executable(os_benchmarks os/benchmarks.cpp)
+target_link_libraries(os_benchmarks PRIVATE benchmark::benchmark)
+target_link_libraries(os_benchmarks PRIVATE os)
 
 # # SPSC Queue
 add_executable(spsc_queue_benchmarks spsc_queue/benchmarks.cpp)

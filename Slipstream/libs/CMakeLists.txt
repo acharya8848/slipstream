@@ -14,15 +14,15 @@ target_include_directories(
 # EPoll (linux) abstraction
 
 # # Register library
-add_library(poll_lib poll_lib/poll_lib.cpp)
+set(OS_SOURCES os/epoll.cpp os/pipe.cpp os/signal.cpp)
+add_library(os ${OS_SOURCES})
 # # Alias the library for easy use later on
-add_library(Slipstream::poll_lib ALIAS poll_lib)
+add_library(Slipstream::os ALIAS os)
 # # Link to root project options
-target_link_libraries(poll_lib PUBLIC project_options)
+target_link_libraries(os PUBLIC project_options)
 # # Expose the 'include' folder to linkers
 target_include_directories(
-  poll_lib
-  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/poll_lib/include>)
+  os PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/os/include>)
 
 # Single Producer Single Consumer lock free queue library
 
@@ -31,7 +31,7 @@ add_library(spsc_queue spsc_queue/include/spsc_queue/spsc_queue.hpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::spsc_queue ALIAS spsc_queue)
 # # Link to EPoll library
-target_link_libraries(spsc_queue PUBLIC poll_lib)
+target_link_libraries(spsc_queue PUBLIC os)
 # # Link to root project options
 target_link_libraries(spsc_queue PUBLIC project_options)
 # # Expose the 'include' folder to linkers

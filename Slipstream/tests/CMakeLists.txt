@@ -13,11 +13,11 @@ target_link_libraries(order_book_tests PRIVATE order_book)
 target_link_libraries(order_book_tests PRIVATE GTest::gtest_main)
 gtest_discover_tests(order_book_tests)
 
-# EPoll abstraction testing
-add_executable(poll_lib_tests poll_lib/tests.cpp)
-target_link_libraries(poll_lib_tests PRIVATE poll_lib)
-target_link_libraries(poll_lib_tests PRIVATE GTest::gtest_main)
-gtest_discover_tests(poll_lib_tests)
+# OS abstraction testing
+add_executable(os_tests os/tests.cpp)
+target_link_libraries(os_tests PRIVATE os)
+target_link_libraries(os_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(os_tests)
 
 # SPSC queue testing
 add_executable(spsc_queue_tests spsc_queue/tests.cpp)

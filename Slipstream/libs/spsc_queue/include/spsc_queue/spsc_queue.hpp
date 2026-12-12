@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-#include "poll_lib/poll_lib.hpp"
+#include "os/signal.hpp"
 
 /**
  * A generic lock free single-produer single-consumer queue
@@ -22,7 +22,7 @@ class SPSCQueue {
 		write_head = (write_head + 1) % N;
 
 		// Singal data availability
-		epoll.send_ready_signal();
+		signal.send_ready();
 	}
 
 	/**
@@ -34,7 +34,7 @@ class SPSCQueue {
 		if(read_head == write_head) {
 			// Block until data availability signal comes through (does not timeout for now)
 			int timeout = -1;
-			epoll.wait_ready_signal(timeout);
+			signal.wait_ready(timeout);
 		}
 
 		// if we're here, there's guaranteed to be at least one element ready
@@ -54,7 +54,7 @@ class SPSCQueue {
 	/**
 	 * Low-level signalling mechanism
 	 */
-	EPoll epoll{};
+	InterProcessSignal signal{};
 
 	/**
 	 * Private array to be used as a circular buffer
