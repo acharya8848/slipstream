@@ -45,16 +45,13 @@ struct EPoll::impl {
 	 */
 	impl() {
 		// Create the epoll fd
-		epoll_fd = epoll_create1(0);
-		if(epoll_fd == -1) { throw std::runtime_error(std::format("Unable to create an epoll instance; ERRNO: {}", errno)); }
+		if((epoll_fd = epoll_create1(0)) == -1) { throw std::runtime_error(std::format("Unable to create an epoll instance; ERRNO: {}", errno)); }
 
 		// Create the signalling pipe
-		int pipefd[2];
-		if(pipe2(pipefd, O_NONBLOCK | O_CLOEXEC) == -1) {
+		if(pipe2(reinterpret_cast<int *>(&pipe_fds), O_NONBLOCK | O_CLOEXEC) == -1) {
 			close(epoll_fd);
 			throw std::runtime_error(std::format("Unable to create a pipe instance; ERRNO: {}", errno));
 		}
-		pipe_fds = {.readfd = pipefd[0], .writefd = pipefd[1]};
 
 		// Connect the epoll instance with the newly created pipe
 		ev = {.events = EPOLLIN | EPOLLET, .data{.fd = pipe_fds.readfd}};
@@ -87,7 +84,7 @@ bool EPoll::wait_ready_signal(int timeout) {
 
 void EPoll::send_ready_signal() {
 	// Simple byte write to signal whatever is waiting on the other end
-	write(pImpl->pipe_fds.writefd, "\x1", 1);
+	while(write(pImpl->pipe_fds.writefd, "\x1", 1) != 1) {}
 
 	// Clean the pipe starting with the second signal
 	if(pImpl->pipe_needs_cleaning) {
