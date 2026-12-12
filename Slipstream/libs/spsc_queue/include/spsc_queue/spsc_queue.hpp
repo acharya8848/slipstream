@@ -4,7 +4,7 @@
 #include "poll_lib/poll_lib.hpp"
 
 /**
- * A generic lock free single-produer single-consumer queue that makes use of epoll
+ * A generic lock free single-produer single-consumer queue
  */
 template <typename E, std::size_t N>
 class SPSCQueue {
@@ -19,7 +19,7 @@ class SPSCQueue {
 	 * Reference to the first element in the queue
 	 * Blocks until something can be returned
 	 */
-	const E &peek() const;
+	const E &peek();
 
 	/**
 	 * Pop the first element in the queue
@@ -31,7 +31,7 @@ class SPSCQueue {
 	/**
 	 * Low-level signalling mechanism
 	 */
-	EPoll epoll;
+	EPoll epoll{};
 
 	/**
 	 * Private array to be used as a circular buffer
