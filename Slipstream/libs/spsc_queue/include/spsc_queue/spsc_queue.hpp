@@ -9,6 +9,7 @@
  * A generic lock free single-produer single-consumer queue
  */
 template <typename E, std::size_t N>
+	requires(N >= 2)
 class SPSCQueue {
   public:
 	/**
