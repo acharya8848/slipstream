@@ -16,6 +16,12 @@ template <typename E, std::size_t N>
 class SPSCQueue {
   public:
 	/**
+	 * Number of bytes an object needs to fit in to qualify for small-object-optimization
+	 */
+	static const size_t SMALL_OBJECT_MAX_SIZE = 16;
+
+  public:
+	/**
 	 * Default constructor that determines the small object optimization
 	 */
 	SPSCQueue() : circular_buffer(create_storage()) {}
@@ -94,9 +100,9 @@ class SPSCQueue {
 	/**
 	 * Private array to be used as a circular buffer
 	 */
-	using ArrayOrVector = std::conditional_t<(sizeof(E) <= 8), std::array<E, N>, std::vector<E>>;
+	using ArrayOrVector = std::conditional_t<(sizeof(E) <= SMALL_OBJECT_MAX_SIZE), std::array<E, N>, std::vector<E>>;
 	static ArrayOrVector create_storage() {
-		if constexpr(sizeof(E) <= 8) return {};
+		if constexpr(sizeof(E) <= SMALL_OBJECT_MAX_SIZE) return {};
 		else return ArrayOrVector(N);
 	}
 	ArrayOrVector circular_buffer;
