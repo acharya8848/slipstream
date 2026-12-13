@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <memory>
 
 /**
@@ -41,11 +43,23 @@ class EPoll {
 	bool untrack_input_edge_triggered(int) noexcept;
 
 	/**
-	 * Wait for data to be available in the tracked input
+	 * Wait for data to be available in one of the tracked inputs
+	 * When used with an instance tracking multiple inputs, any one of them can be returned randomly
 	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever
 	 * @returns False if the timeout was hit, true if the input is ready
 	 */
 	bool wait(int) noexcept;
+
+	using SubjectFD = int;
+
+	/**
+	 * Wait for tracked inputs to be ready
+	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever)
+	 * @param array<SubjectFD> The array to put event triggering FDs in
+	 * @returns Number of events that fired
+	 */
+	template <std::size_t N>
+	int wait_many(int, std::array<SubjectFD, N> &) noexcept;
 
   private:
 	// Hide OS interactions

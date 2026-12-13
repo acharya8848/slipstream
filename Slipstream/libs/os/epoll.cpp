@@ -1,4 +1,6 @@
+#include <array>
 #include <format>
+#include <vector>
 
 #include "os/epoll.hpp"
 
@@ -10,14 +12,15 @@ extern "C" {
 }
 
 /**
- * Reusable space for an epoll event
- */
-struct epoll_event ev;
-
-/**
  * Thin abstraction over an epoll instance
  */
 struct EPoll::EPollPrivate {
+	/**
+	 * Reusable space for an epoll event
+	 */
+	struct epoll_event				ev{};
+	std::vector<struct epoll_event> evs;
+
 	/**
 	 * Integer file-director corresponding to the epoll instance
 	 */
@@ -39,14 +42,16 @@ struct EPoll::EPollPrivate {
 	 * @param event epoll event data
 	 * @returns True if the ctl call succeeds, false otherwise
 	 */
-	bool ctl(const int &operation, const int &fd_to_track, epoll_event &event) { return (epoll_ctl(epoll_fd, operation, fd_to_track, &event) == -1 ? false : true); }
+	bool ctl(const int &operation, const int &fd_to_track, struct epoll_event &event) { return (epoll_ctl(epoll_fd, operation, fd_to_track, &event) == -1 ? false : true); }
 
 	/**
 	 * Thin wrapper over epoll_wait
 	 * @param timeout number of milliseconds to wait for (-1 blocks forever)
+	 * @param ev_arr The array of epoll_event structs to fill with event data
+	 * @param max_events The maximum number of events to report on at one time
 	 * @returns True if there is activity in the fd being tracked, false if the timeout was hit
 	 */
-	bool wait(const int &timeout) { return (epoll_wait(epoll_fd, &ev, 1, timeout) == 0 ? false : true); }
+	int wait(const int &timeout, struct epoll_event *ev_arr, const int &max_events) { return epoll_wait(epoll_fd, ev_arr, max_events, timeout); }
 };
 
 EPoll::EPoll() : pImpl{std::make_unique<EPollPrivate>()} {}
@@ -55,17 +60,33 @@ EPoll::~EPoll() {}
 int EPoll::get_epoll_fd() const noexcept { return pImpl->epoll_fd; }
 
 bool EPoll::track_input_edge_triggered(int fd_to_track) noexcept {
-	ev.events = EPOLLIN | EPOLLET;
-	ev.data.fd = fd_to_track;
-	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, ev);
+	pImpl->ev.events = EPOLLIN | EPOLLET;
+	pImpl->ev.data.fd = fd_to_track;
+	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, pImpl->ev);
 }
 
 bool EPoll::untrack_input_edge_triggered(int fd_to_untrack) noexcept {
-	ev.events = EPOLLIN | EPOLLET;
-	ev.data.fd = fd_to_untrack;
-	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, ev);
+	pImpl->ev.events = EPOLLIN | EPOLLET;
+	pImpl->ev.data.fd = fd_to_untrack;
+	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, pImpl->ev);
 }
 
 bool EPoll::is_valid() const noexcept { return (get_epoll_fd() != -1); }
 
-bool EPoll::wait(int timeout) noexcept { return pImpl->wait(timeout); }
+bool EPoll::wait(int timeout) noexcept {
+	struct epoll_event wait_event[1];
+	return (pImpl->wait(timeout, wait_event, 1) != 0);
+}
+
+template <std::size_t N>
+int EPoll::wait_many(int timeout, std::array<SubjectFD, N> &subject_fds) noexcept {
+	if(pImpl->evs.capacity() < N) { pImpl->evs.reserve(N); }
+
+	int events_count = pImpl->wait(timeout, pImpl->evs.data(), N);
+	if(events_count == 0) { return events_count; }
+
+	for(int i = 0; i < events_count; i++) {
+		struct epoll_event event = pImpl->evs[static_cast<size_t>(i)];
+		subject_fds[i] = event.data.fd;
+	}
+}
