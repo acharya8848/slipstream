@@ -1,4 +1,5 @@
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -114,6 +115,31 @@ TEST(OSTest, SocketUnitReceive) {
 	// Execute
 	pipe.push(reinterpret_cast<void *>(&dataunit_orig), sizeof(DataUnit));
 	socket.recv(reinterpret_cast<void *>(&dataunit_copy), sizeof(DataUnit));
+
+	// Validate
+	EXPECT_EQ(dataunit_copy.one, dataunit_orig.one);
+	EXPECT_EQ(dataunit_copy.two, dataunit_orig.two);
+	EXPECT_EQ(dataunit_copy.three, dataunit_orig.three);
+}
+
+TEST(OSTest, SocketUnitReceive_MT) {
+	// Setup
+	Pipe		 pipe;
+	StreamSocket socket(pipe.get_read_fd());
+
+	struct DataUnit {
+		uint64_t one{0};
+		uint64_t two{0};
+		uint64_t three{0};
+	};
+	struct DataUnit dataunit_orig = {.one = 1, .two = 2, .three = 3};
+	struct DataUnit dataunit_copy;
+
+	// Execute
+	std::thread child_thread([&]() { socket.recv_one<DataUnit>(dataunit_copy); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	pipe.push(reinterpret_cast<void *>(&dataunit_orig), sizeof(DataUnit));
+	child_thread.join();
 
 	// Validate
 	EXPECT_EQ(dataunit_copy.one, dataunit_orig.one);
