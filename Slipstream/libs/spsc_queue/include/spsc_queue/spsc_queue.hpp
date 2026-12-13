@@ -2,16 +2,51 @@
 
 #include <array>
 #include <cstddef>
+#include <type_traits>
+#include <vector>
 
 #include "os/signal.hpp"
 
 /**
  * A generic lock free single-produer single-consumer queue
+ * with compile-time small object optimization
  */
 template <typename E, std::size_t N>
 	requires(N >= 2)
 class SPSCQueue {
   public:
+	/**
+	 * Default constructor that determines the small object optimization
+	 */
+	SPSCQueue() : circular_buffer(create_storage()) {}
+
+	/**
+	 * Copy assignment operator overload
+	 */
+	SPSCQueue<E, N> &operator=(const SPSCQueue<E, N> &other) {
+		// Self-assignment guard
+		if(this == &other) { return *this; }
+
+		// Preserve read and write head positions
+		read_head = other.read_head;
+		write_head = other.write_head;
+
+		// Preserve queue data
+		for(std::size_t i = 0; i < N; i++) { circular_buffer[i] = other.circular_buffer[i]; }
+	}
+
+	/**
+	 * Copy constructor
+	 */
+	SPSCQueue(const SPSCQueue<E, N> &other) {
+		// Preserve read and write head positions
+		read_head = other.read_head;
+		write_head = other.write_head;
+
+		// Preserve queue data
+		for(std::size_t i = 0; i < N; i++) { circular_buffer[i] = other.circular_buffer[i]; }
+	}
+
 	/**
 	 * Insert the element into the queue
 	 * @param element The element to append to the end of the queue
@@ -38,7 +73,7 @@ class SPSCQueue {
 		}
 
 		// if we're here, there's guaranteed to be at least one element ready
-		return circular_buffer.at(read_head);
+		return circular_buffer[read_head];
 	}
 
 	/**
@@ -59,7 +94,12 @@ class SPSCQueue {
 	/**
 	 * Private array to be used as a circular buffer
 	 */
-	std::array<E, N> circular_buffer;
+	using ArrayOrVector = std::conditional_t<(sizeof(E) <= 8), std::array<E, N>, std::vector<E>>;
+	static ArrayOrVector create_storage() {
+		if constexpr(sizeof(E) <= 8) return {};
+		else return ArrayOrVector(N);
+	}
+	ArrayOrVector circular_buffer;
 
 	/**
 	 * Position of the read head on the circular buffer
