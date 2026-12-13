@@ -1,9 +1,13 @@
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <thread>
 
 #include "os/epoll.hpp"
 #include "os/pipe.hpp"
 #include "os/signal.hpp"
+#include "os/streamsocket.hpp"
 
 TEST(OSTest, NoReadySignalTimeout) {
 	// Setup
@@ -78,4 +82,41 @@ TEST(OSTest, EPollUnTracking) {
 
 	// Validate
 	EXPECT_FALSE(ready);
+}
+
+TEST(OSTest, SocketRawReceive) {
+	// Setup
+	Pipe					 pipe;
+	StreamSocket			 socket(pipe.get_read_fd());
+	std::array<std::byte, 1> bytes;
+
+	// Execute
+	while(pipe.push("\x1", 1) != 1) {}
+	socket.recv(bytes.data(), 1);
+
+	// Validate
+	EXPECT_EQ(bytes.at(0), std::byte(1));
+}
+
+TEST(OSTest, SocketUnitReceive) {
+	// Setup
+	Pipe		 pipe;
+	StreamSocket socket(pipe.get_read_fd());
+
+	struct DataUnit {
+		uint64_t one{0};
+		uint64_t two{0};
+		uint64_t three{0};
+	};
+	struct DataUnit dataunit_orig = {.one = 1, .two = 2, .three = 3};
+	struct DataUnit dataunit_copy;
+
+	// Execute
+	pipe.push(reinterpret_cast<void *>(&dataunit_orig), sizeof(DataUnit));
+	socket.recv(reinterpret_cast<void *>(&dataunit_copy), sizeof(DataUnit));
+
+	// Validate
+	EXPECT_EQ(dataunit_copy.one, dataunit_orig.one);
+	EXPECT_EQ(dataunit_copy.two, dataunit_orig.two);
+	EXPECT_EQ(dataunit_copy.three, dataunit_orig.three);
 }

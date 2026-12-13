@@ -14,7 +14,7 @@ target_include_directories(
 # EPoll (linux) abstraction
 
 # # Register library
-set(OS_SOURCES os/epoll.cpp os/pipe.cpp os/signal.cpp)
+set(OS_SOURCES os/epoll.cpp os/pipe.cpp os/signal.cpp os/streamsocket.cpp)
 add_library(os ${OS_SOURCES})
 # # Alias the library for easy use later on
 add_library(Slipstream::os ALIAS os)

@@ -9,6 +9,9 @@
  */
 class EPoll {
   public:
+	using SubjectFD = int;
+
+  public:
 	/**
 	 * Default constructor
 	 */
@@ -49,8 +52,6 @@ class EPoll {
 	 * @returns False if the timeout was hit, true if the input is ready
 	 */
 	bool wait(int) noexcept;
-
-	using SubjectFD = int;
 
 	/**
 	 * Wait for tracked inputs to be ready
