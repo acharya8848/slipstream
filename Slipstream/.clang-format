@@ -30,7 +30,7 @@ BraceWrapping:
   SplitEmptyNamespace: false
 BreakBeforeBraces: Attach
 BreakConstructorInitializers: AfterColon
-ColumnLimit: 180
+ColumnLimit: 150
 PackConstructorInitializers: CurrentLine
 ConstructorInitializerIndentWidth: 4
 IndentCaseLabels: true
