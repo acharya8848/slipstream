@@ -47,25 +47,27 @@ struct ServerSocket::ServerSocketPrivate {
 	~ServerSocketPrivate() {}
 
 	int ss_accept(struct sockaddr *ext_client_address, socklen_t *ext_client_address_length) {
-		int result{-1};
-		while((result = accept(socketfd, ext_client_address, ext_client_address_length)) == -1) {
+		int client_socket{-1};
+		while((client_socket = accept(socketfd, ext_client_address, ext_client_address_length)) == -1) {
 			if(errno != EAGAIN) { break; }
 
 			epoll.wait(1);
 		}
 
-		return result;
+		StreamSocket::set_nonblocking(client_socket);
+		return client_socket;
 	}
 
 	int ss_accept() {
-		int result{-1};
-		while((result = accept(socketfd, &client_address, &client_address_length)) == -1) {
+		int client_socket{-1};
+		while((client_socket = accept(socketfd, &client_address, &client_address_length)) == -1) {
 			if(errno != EAGAIN) { break; }
 
 			epoll.wait(1);
 		}
 
-		return result;
+		StreamSocket::set_nonblocking(client_socket);
+		return client_socket;
 	}
 };
 

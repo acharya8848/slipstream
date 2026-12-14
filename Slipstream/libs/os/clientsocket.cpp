@@ -40,17 +40,26 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 		throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERRNO: {}", server_name, gai_strerror(getaddrinfo_result)));
 	}
 
-	// Connect
+	EPoll epoll{};
 	for(result = results; result != NULL; result = result->ai_next) {
 		// Client socket setup
 		int client_socket{-1};
 		if((client_socket = socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
 
 		// Connect
-		if((connect(client_socket, result->ai_addr, result->ai_addrlen)) == 0) {
+		epoll.track_input_edge_triggered(client_socket);
+		while((connect(client_socket, result->ai_addr, result->ai_addrlen)) != 0) {
+			if(errno == EAGAIN) {
+				epoll.wait(1);
+				continue;
+			} else {
+				break;
+			}
 			pImpl = std::make_unique<ClientSocket::ClientSocketPrivate>(client_socket);
 			break;
 		}
+		epoll.untrack_input_edge_triggered(client_socket);
+		if(pImpl != nullptr) { break; }
 
 		close(client_socket);
 	}
