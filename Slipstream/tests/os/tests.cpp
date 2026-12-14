@@ -1,9 +1,15 @@
+#include "os/clientsocket.hpp"
+#include "os/serversocket.hpp"
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <thread>
+
+extern "C" {
+#include <sys/socket.h>
+}
 
 #include "os/epoll.hpp"
 #include "os/pipe.hpp"
@@ -145,4 +151,18 @@ TEST(OSTest, SocketUnitReceive_MT) {
 	EXPECT_EQ(dataunit_copy.one, dataunit_orig.one);
 	EXPECT_EQ(dataunit_copy.two, dataunit_orig.two);
 	EXPECT_EQ(dataunit_copy.three, dataunit_orig.three);
+}
+
+TEST(OSTest, ServerSocketAcceptTest) {
+	// Setup
+	ServerSocket server_socket{}; // Default port 3773
+	int			 serverside_client_socket_fd{-1};
+
+	// Execute
+	std::thread	 child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
+	ClientSocket client_socket{"localhost", "3773"};
+	child_thread.join();
+
+	// Validate
+	EXPECT_NE(serverside_client_socket_fd, -1);
 }

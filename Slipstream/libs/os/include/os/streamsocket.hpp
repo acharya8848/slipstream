@@ -6,14 +6,17 @@
 
 class StreamSocket {
   public:
-	// Don't allow for default construction
-	StreamSocket() = delete;
+	/**
+	 * Type alias for the file descriptor for a stream socket
+	 */
+	using StreamSocketFD = int;
 
+  public:
 	/**
 	 * Default constructor
 	 * @param int the file descriptor corresponding to the underlying socket
 	 */
-	StreamSocket(int);
+	StreamSocket(StreamSocketFD);
 
 	/**
 	 * Default destructor
@@ -40,9 +43,62 @@ class StreamSocket {
 		return recv_one(reinterpret_cast<void *>(&data_packet), sizeof(T));
 	}
 
-  private:
+	/**
+	 * Raw receive that guarantees the number of bytes read
+	 * @param void* buffer to fill with bytes
+	 * @param uint64_t size of the buffer in bytes
+	 * @returns True if the buffer was successfully filled, false otherwise
+	 */
 	bool recv_one(void *, uint64_t);
 
+	/**
+	 * Raw write bytes from the given buffer to the socket
+	 * @param void* buffer to read data from
+	 * @param size_t number of bytes to read from the buffer
+	 * @returns The number of bytes that were written to the socket
+	 */
+	int64_t send(const void *, size_t);
+
+	/**
+	 * Write data for one packet
+	 * @oparam T& will be filled with data
+	 * @returns false if the connection was disrupted, true otherwise
+	 */
+	template <typename T>
+	bool send_one(const T &data_packet) {
+		return send_one(reinterpret_cast<const void *>(&data_packet), sizeof(T));
+	}
+
+	/**
+	 * Raw send that guarantees the number of bytes written
+	 * @param void* buffer to read bytes from
+	 * @param uint64_t size of the buffer in bytes
+	 * @returns True if the buffer was successfully sent, false otherwise
+	 */
+	bool send_one(const void *, uint64_t);
+
+	/**
+	 * Set a file descriptor to non-blocking mode.
+	 * Returns 0 on success, -1 on error.
+	 */
+	static int set_nonblocking(int);
+
+	/**
+	 * Restore blocking mode
+	 */
+	static int set_blocking(int);
+
+	/**
+	 * Set the socket to reusable mode
+	 */
+	static int set_reusable(int);
+
+	/**
+	 * Set the socket to non-reusable mode
+	 */
+	static int set_nonreusable(int);
+
+  private:
 	// Hide OS interactions
 	struct SocketPrivate;
 	std::unique_ptr<SocketPrivate> pImpl;

@@ -1,0 +1,69 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+class ClientSocket {
+  public:
+	/**
+	 * Default constructor
+	 * @param char* The string address of the server
+	 * @param char* The port to connect to on the server
+	 */
+	ClientSocket(const char *, const char *);
+
+	/**
+	 * Default destructor
+	 */
+	~ClientSocket();
+
+	/**
+	 * Read raw bytes from the socket to the given buffer
+	 * @param void* The buffer pointer to use as byte array
+	 * @param max_bytes_to_read The max number of bytes to be read
+	 * @returns Number of bytes that were read
+	 */
+	int64_t recv(void *, size_t);
+
+	/**
+	 * Read data for one packet
+	 * Will block until either something goes wrong or the packet is filled
+	 *
+	 * @oparam T& will be filled with data
+	 * @returns false if the connection was disrupted, true otherwise
+	 */
+	template <typename T>
+	bool recv_one(T &data_packet) {
+		return recv_one(reinterpret_cast<void *>(&data_packet), sizeof(T));
+	}
+
+	/**
+	 * Read raw bytes from the socket to the given buffer
+	 * @param void* The buffer pointer to use as byte array
+	 * @param max_bytes_to_read The max number of bytes to be read
+	 * @returns Number of bytes that were read
+	 */
+	int64_t send(const void *, size_t);
+
+	/**
+	 * Read data for one packet
+	 * Will block until either something goes wrong or the packet is filled
+	 *
+	 * @oparam T& will be filled with data
+	 * @returns false if the connection was disrupted, true otherwise
+	 */
+	template <typename T>
+	bool send_one(const T &data_packet) {
+		return send_one(reinterpret_cast<const void *>(&data_packet), sizeof(T));
+	}
+
+  private:
+	// Private single packet receive helper
+	bool recv_one(void *, uint64_t);
+	bool send_one(const void *, uint64_t);
+
+	// Hide OS interactions
+	struct ClientSocketPrivate;
+	std::unique_ptr<ClientSocketPrivate> pImpl;
+};
