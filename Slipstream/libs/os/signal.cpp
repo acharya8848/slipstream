@@ -8,12 +8,12 @@ struct InterProcessSignal::InterProcessSignalPrivate {
 	/**
 	 * EPoll abstraction instance
 	 */
-	EPoll epoll;
+	EPoll epoll{};
 
 	/**
 	 * The pipe to be used for low-level signalling
 	 */
-	Pipe pipe;
+	Pipe pipe{};
 
 	/**
 	 * Signal to clean the pipe up
@@ -23,7 +23,7 @@ struct InterProcessSignal::InterProcessSignalPrivate {
 	/**
 	 * Constructor
 	 */
-	InterProcessSignalPrivate() : epoll{}, pipe{} {
+	InterProcessSignalPrivate() {
 		// Set the poll to track the pipe
 		epoll.track_input_edge_triggered(pipe.get_read_fd());
 	}

@@ -11,6 +11,7 @@ extern "C" {
 }
 
 #include "os/epoll.hpp"
+#include "os/filedescriptor.hpp"
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
 
@@ -18,7 +19,7 @@ struct ServerSocket::ServerSocketPrivate {
 	/**
 	 * The underlying socket file descriptor
 	 */
-	int socketfd{-1};
+	FileDescriptor socketfd{-1};
 
 	/**
 	 * Synchronization mechanism
@@ -39,36 +40,20 @@ struct ServerSocket::ServerSocketPrivate {
 	 * Default constructor
 	 * @param sockfd The file descriptor for the underlying socket
 	 */
-	ServerSocketPrivate(int sockfd) : socketfd{sockfd} { epoll.track_input_edge_triggered(sockfd); }
+	ServerSocketPrivate(FileDescriptor &sockfd) {
+		if(!epoll.track_input_edge_triggered(sockfd)) {
+			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERRNO: {}", sockfd(), errno));
+		}
+		StreamSocket::set_reusable(sockfd());
+		listen(sockfd(), 8);
+		socketfd(sockfd());
+		sockfd(-1);
+	}
 
 	/**
 	 * Default destructor
 	 */
-	~ServerSocketPrivate() {}
-
-	int ss_accept(struct sockaddr *ext_client_address, socklen_t *ext_client_address_length) {
-		int client_socket{-1};
-		while((client_socket = accept(socketfd, ext_client_address, ext_client_address_length)) == -1) {
-			if(errno != EAGAIN) { break; }
-
-			epoll.wait(1);
-		}
-
-		StreamSocket::set_nonblocking(client_socket);
-		return client_socket;
-	}
-
-	int ss_accept() {
-		int client_socket{-1};
-		while((client_socket = accept(socketfd, &client_address, &client_address_length)) == -1) {
-			if(errno != EAGAIN) { break; }
-
-			epoll.wait(1);
-		}
-
-		StreamSocket::set_nonblocking(client_socket);
-		return client_socket;
-	}
+	~ServerSocketPrivate() { epoll.untrack_input_edge_triggered(socketfd); }
 };
 
 ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
@@ -88,27 +73,45 @@ ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
 		throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
 	}
 	for(result = results; result != NULL; result = result->ai_next) {
-		int server_socket{-1};
-		if((server_socket = socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
+		FileDescriptor server_socket{-1};
+		if(server_socket(socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
 
-		if(bind(server_socket, result->ai_addr, result->ai_addrlen) == 0) {
-			StreamSocket::set_reusable(server_socket);
-			listen(server_socket, 8);
+		if(bind(server_socket(), result->ai_addr, result->ai_addrlen) == 0) {
 			pImpl = std::make_unique<ServerSocket::ServerSocketPrivate>(server_socket);
 			break;
 		}
-
-		close(server_socket);
 	}
 	freeaddrinfo(results);
 
-	if(pImpl == nullptr) { throw std::runtime_error(std::format("Unable to bind to any address;", errno)); }
+	if(pImpl == nullptr) { throw std::runtime_error(std::format("Unable to bind to any address; ERRNO: {}", errno)); }
 }
-ServerSocket::~ServerSocket() {
-	if(pImpl->socketfd != -1) close(pImpl->socketfd);
-}
+ServerSocket::~ServerSocket() {}
 
-int ServerSocket::ss_accept(struct sockaddr *client_address, uint32_t *client_address_length) {
-	return pImpl->ss_accept(client_address, client_address_length);
+/**
+ * The OS interactions escape through the header definitions if I were to expose this implementation.
+ * I am unable to think of a way to facilitate this without making use of void*, so I'll let it be.
+ * For the time being, that is.
+ */
+// FileDescriptor alt_ss_accept(struct sockaddr *client_address, uint32_t *client_address_length) {
+// 	FileDescriptor client_socket{-1};
+// 	while(client_socket(accept(pImpl->socketfd(), client_address, client_address_length)) == -1) {
+// 		if(errno != EAGAIN) { break; }
+//
+// 		pImpl->epoll.wait(1);
+// 	}
+//
+// 	client_socket.set_nonblocking();
+// 	return client_socket;
+// }
+
+FileDescriptor ServerSocket::ss_accept() {
+	FileDescriptor client_socket{-1};
+	while(client_socket(accept(pImpl->socketfd(), &(pImpl->client_address), &(pImpl->client_address_length))) == -1) {
+		if(errno != EAGAIN) { break; }
+
+		pImpl->epoll.wait(1);
+	}
+
+	client_socket.set_nonblocking();
+	return client_socket;
 }
-int ServerSocket::ss_accept() { return pImpl->ss_accept(); }

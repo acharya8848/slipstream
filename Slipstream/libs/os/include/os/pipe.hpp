@@ -6,6 +6,8 @@ extern "C" {
 #include <sys/types.h>
 }
 
+#include "os/filedescriptor.hpp"
+
 /**
  * Simple abstraction over non-blocking pipes
  * Calling exec at any time during execution will result in automatic closure
@@ -41,12 +43,12 @@ class Pipe {
 	/**
 	 * Retrieve the read file descriptor associated with this pipe
 	 */
-	int get_read_fd() const noexcept;
+	const FileDescriptor &get_read_fd() const noexcept;
 
 	/**
 	 * Retrieve the write file descriptor associated with this pipe
 	 */
-	int get_write_fd() const noexcept;
+	const FileDescriptor &get_write_fd() const noexcept;
 
   private:
 	// Hide OS interactions

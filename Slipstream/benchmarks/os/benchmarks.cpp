@@ -1,6 +1,7 @@
 #include <benchmark/registration.h>
 #include <benchmark/state.h>
 
+#include "os/filedescriptor.hpp"
 #include "os/pipe.hpp"
 #include "os/signal.hpp"
 #include "os/streamsocket.hpp"
@@ -21,8 +22,9 @@ BENCHMARK(BM_SignalSender);
 // Doesn't seem like it'll be that consequential but would be nice to have some numbers either way
 
 static void BM_SocketReceive(benchmark::State &state) {
-	Pipe		 pipe;
-	StreamSocket socket(pipe.get_read_fd());
+	Pipe		   pipe;
+	FileDescriptor socket_read_fd{pipe.get_read_fd()()};
+	StreamSocket   socket(socket_read_fd);
 	struct DataUnit {
 		uint64_t one{0};
 		uint64_t two{0};

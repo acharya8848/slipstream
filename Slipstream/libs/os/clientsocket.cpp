@@ -14,14 +14,13 @@ extern "C" {
 
 #include "os/clientsocket.hpp"
 #include "os/epoll.hpp"
+#include "os/filedescriptor.hpp"
 #include "os/streamsocket.hpp"
 
 struct ClientSocket::ClientSocketPrivate {
 	StreamSocket stream_socket;
-	EPoll		 epoll{};
 
-	ClientSocketPrivate() = delete;
-	ClientSocketPrivate(int sockfd) : stream_socket{sockfd} { epoll.track_input_edge_triggered(sockfd); }
+	ClientSocketPrivate(FileDescriptor &sockfd) : stream_socket{sockfd} {}
 
 	~ClientSocketPrivate() {}
 };
@@ -43,25 +42,26 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 	EPoll epoll{};
 	for(result = results; result != NULL; result = result->ai_next) {
 		// Client socket setup
-		int client_socket{-1};
-		if((client_socket = socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
+		FileDescriptor client_socket{-1};
+		if(client_socket(socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
 
 		// Connect
 		epoll.track_input_edge_triggered(client_socket);
-		while((connect(client_socket, result->ai_addr, result->ai_addrlen)) != 0) {
+		int connect_result{-1};
+		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
 			if(errno == EAGAIN) {
 				epoll.wait(1);
 				continue;
 			} else {
 				break;
 			}
-			pImpl = std::make_unique<ClientSocket::ClientSocketPrivate>(client_socket);
-			break;
 		}
 		epoll.untrack_input_edge_triggered(client_socket);
-		if(pImpl != nullptr) { break; }
 
-		close(client_socket);
+		if(connect_result != 0) { continue; }
+
+		pImpl = std::make_unique<ClientSocket::ClientSocketPrivate>(client_socket);
+		break;
 	}
 
 	// Cleanup

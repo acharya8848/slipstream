@@ -1,22 +1,17 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
+
+#include "os/filedescriptor.hpp"
 
 class StreamSocket {
   public:
 	/**
-	 * Type alias for the file descriptor for a stream socket
-	 */
-	using StreamSocketFD = int;
-
-  public:
-	/**
 	 * Default constructor
-	 * @param int the file descriptor corresponding to the underlying socket
+	 * @param FileDescriptor the file descriptor corresponding to the underlying socket
 	 */
-	StreamSocket(StreamSocketFD);
+	StreamSocket(FileDescriptor &);
 
 	/**
 	 * Default destructor
@@ -76,17 +71,6 @@ class StreamSocket {
 	 * @returns True if the buffer was successfully sent, false otherwise
 	 */
 	bool send_one(const void *, uint64_t);
-
-	/**
-	 * Set a file descriptor to non-blocking mode.
-	 * Returns 0 on success, -1 on error.
-	 */
-	static int set_nonblocking(int);
-
-	/**
-	 * Restore blocking mode
-	 */
-	static int set_blocking(int);
 
 	/**
 	 * Set the socket to reusable mode

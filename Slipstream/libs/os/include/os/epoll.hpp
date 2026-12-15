@@ -4,13 +4,12 @@
 #include <cstddef>
 #include <memory>
 
+#include "os/filedescriptor.hpp"
+
 /**
  * Simple abstraction over linux epoll
  */
 class EPoll {
-  public:
-	using SubjectFD = int;
-
   public:
 	/**
 	 * Default constructor
@@ -26,7 +25,7 @@ class EPoll {
 	 * Retrieve the file descriptor of this epoll instance
 	 * @returns Integer representing the file descriptor for the epoll instance
 	 */
-	int get_epoll_fd() const noexcept;
+	const FileDescriptor &get_epoll_fd() const noexcept;
 
 	/**
 	 * Check if the epoll file descriptor is still valid
@@ -35,15 +34,15 @@ class EPoll {
 
 	/**
 	 * Setup the epoll to track the given input in edge triggered mode
-	 * @param int Valid file descriptor to track
+	 * @param FileDescriptor Valid file descriptor to track
 	 */
-	bool track_input_edge_triggered(int) noexcept;
+	bool track_input_edge_triggered(const FileDescriptor &) noexcept;
 
 	/**
 	 * Modify the epoll to untrack the given input
-	 * @param int Valid file descriptor to untrack
+	 * @param FileDescriptor Valid file descriptor to untrack
 	 */
-	bool untrack_input_edge_triggered(int) noexcept;
+	bool untrack_input_edge_triggered(const FileDescriptor &) noexcept;
 
 	/**
 	 * Wait for data to be available in one of the tracked inputs
@@ -60,7 +59,7 @@ class EPoll {
 	 * @returns Number of events that fired
 	 */
 	template <std::size_t N>
-	int wait_many(int, std::array<SubjectFD, N> &) noexcept;
+	int wait_many(int, std::array<FileDescriptor, N> &) noexcept;
 
   private:
 	// Hide OS interactions

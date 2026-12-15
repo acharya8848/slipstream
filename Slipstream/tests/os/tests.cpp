@@ -12,6 +12,7 @@ extern "C" {
 }
 
 #include "os/epoll.hpp"
+#include "os/filedescriptor.hpp"
 #include "os/pipe.hpp"
 #include "os/signal.hpp"
 #include "os/streamsocket.hpp"
@@ -94,7 +95,8 @@ TEST(OSTest, EPollUnTracking) {
 TEST(OSTest, SocketRawReceive) {
 	// Setup
 	Pipe					 pipe;
-	StreamSocket			 socket(pipe.get_read_fd());
+	FileDescriptor			 pipe_read_fd{pipe.get_read_fd()()};
+	StreamSocket			 socket(pipe_read_fd);
 	std::array<std::byte, 1> bytes;
 
 	// Execute
@@ -107,8 +109,9 @@ TEST(OSTest, SocketRawReceive) {
 
 TEST(OSTest, SocketUnitReceive) {
 	// Setup
-	Pipe		 pipe;
-	StreamSocket socket(pipe.get_read_fd());
+	Pipe		   pipe;
+	FileDescriptor pipe_read_fd{pipe.get_read_fd()()};
+	StreamSocket   socket(pipe_read_fd);
 
 	struct DataUnit {
 		uint64_t one{0};
@@ -130,8 +133,9 @@ TEST(OSTest, SocketUnitReceive) {
 
 TEST(OSTest, SocketUnitReceive_MT) {
 	// Setup
-	Pipe		 pipe;
-	StreamSocket socket(pipe.get_read_fd());
+	Pipe		   pipe;
+	FileDescriptor pipe_read_fd{pipe.get_read_fd()()};
+	StreamSocket   socket(pipe_read_fd);
 
 	struct DataUnit {
 		uint64_t one{0};
@@ -155,8 +159,8 @@ TEST(OSTest, SocketUnitReceive_MT) {
 
 TEST(OSTest, ServerSocketAcceptTest) {
 	// Setup
-	ServerSocket server_socket{}; // Default port 3773
-	int			 serverside_client_socket_fd{-1};
+	ServerSocket   server_socket{}; // Default port 3773
+	FileDescriptor serverside_client_socket_fd{-1};
 
 	// Execute
 	std::thread	 child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
@@ -164,5 +168,5 @@ TEST(OSTest, ServerSocketAcceptTest) {
 	child_thread.join();
 
 	// Validate
-	EXPECT_NE(serverside_client_socket_fd, -1);
+	EXPECT_NE(serverside_client_socket_fd(), -1);
 }

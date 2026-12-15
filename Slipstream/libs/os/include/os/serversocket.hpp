@@ -1,7 +1,8 @@
 #pragma once
 
-#include <cstdint>
 #include <memory>
+
+#include "os/filedescriptor.hpp"
 
 class ServerSocket {
   public:
@@ -18,12 +19,9 @@ class ServerSocket {
 
 	/**
 	 * Accept connections on this socket
-	 * @param client_address The socket address to accept
-	 * @param client_address_length The length of the address
-	 * @returns -1 in case of errors, file descriptor that can be used with StreamSocket
+	 * @returns Valid file descriptor if a client connected successfully, invalid file descriptor otherwise
 	 */
-	int ss_accept(struct sockaddr *, uint32_t *);
-	int ss_accept();
+	FileDescriptor ss_accept();
 
   private:
 	// Hide OS interactions

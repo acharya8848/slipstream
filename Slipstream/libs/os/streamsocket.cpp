@@ -1,6 +1,8 @@
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <memory>
+#include <stdexcept>
 
 extern "C" {
 #include <asm-generic/socket.h>
@@ -12,34 +14,42 @@ extern "C" {
 }
 
 #include "os/epoll.hpp"
+#include "os/filedescriptor.hpp"
 #include "os/streamsocket.hpp"
 
 struct StreamSocket::SocketPrivate {
-	int	  socketfd{-1};
-	EPoll epoll{};
+	FileDescriptor socketfd{-1};
+	EPoll		   epoll{};
 
-	SocketPrivate() = delete;
-	SocketPrivate(int sockfd) : socketfd{sockfd} { epoll.track_input_edge_triggered(sockfd); }
-
-	~SocketPrivate() {
-		if(socketfd != -1) close(socketfd);
+	/**
+	 * Default constructor
+	 * Provided file descriptor will be in an invalid state after successful construction
+	 * @param sockfd The file descriptor of the socket to use for streaming
+	 */
+	SocketPrivate(FileDescriptor &sockfd) {
+		if(!epoll.track_input_edge_triggered(sockfd)) {
+			throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
+		}
+		socketfd(sockfd());
+		sockfd(-1);
 	}
 
-	int64_t recv(void *buffer, size_t &max_bytes_to_read) { return read(socketfd, buffer, max_bytes_to_read); }
-
-	int64_t send(const void *buffer, size_t max_bytes_send) { return write(socketfd, buffer, max_bytes_send); }
+	/**
+	 * Default destructor
+	 */
+	~SocketPrivate() { epoll.untrack_input_edge_triggered(socketfd); }
 };
 
-StreamSocket::StreamSocket(StreamSocket::StreamSocketFD socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
+StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
 StreamSocket::~StreamSocket() {}
 
-int64_t StreamSocket::recv(void *buffer, size_t max_bytes_to_read) { return pImpl->recv(buffer, max_bytes_to_read); }
+int64_t StreamSocket::recv(void *buffer, size_t max_bytes_to_read) { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
 
 bool StreamSocket::recv_one(void *here, uint64_t remaining_bytes) {
 	do {
 		// Read
 		int64_t read_this_turn{0};
-		if((read_this_turn = pImpl->recv(here, remaining_bytes)) == -1) {
+		if((read_this_turn = read(pImpl->socketfd(), here, remaining_bytes)) == -1) {
 			if(errno != EWOULDBLOCK) { break; }
 			pImpl->epoll.wait(1);
 		} else {
@@ -48,16 +58,16 @@ bool StreamSocket::recv_one(void *here, uint64_t remaining_bytes) {
 		}
 	} while(remaining_bytes > 0);
 
-	return (remaining_bytes == 0);
+	return (remaining_bytes <= 0);
 }
 
-int64_t StreamSocket::send(const void *buffer, size_t max_bytes_to_send) { return pImpl->send(buffer, max_bytes_to_send); }
+int64_t StreamSocket::send(const void *buffer, size_t max_bytes_to_send) { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
 
 bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
 	do {
 		// Write
 		int64_t written_this_turn{0};
-		if((written_this_turn = pImpl->send(buffer, remaining_bytes)) == -1) {
+		if((written_this_turn = write(pImpl->socketfd(), buffer, remaining_bytes)) == -1) {
 			if(errno != EWOULDBLOCK) { break; }
 		} else {
 			remaining_bytes -= static_cast<uint64_t>(written_this_turn);
@@ -65,26 +75,7 @@ bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
 		}
 	} while(remaining_bytes > 0);
 
-	return (remaining_bytes == 0);
-}
-
-int StreamSocket::set_nonblocking(int fd) {
-	int flags = fcntl(fd, F_GETFL, 0);
-	if(flags < 0) {
-		perror("fcntl F_GETFL");
-		return -1;
-	}
-	if(fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-		perror("fcntl F_SETFL");
-		return -1;
-	}
-	return 0;
-}
-
-int StreamSocket::set_blocking(int fd) {
-	int flags = fcntl(fd, F_GETFL, 0);
-	if(flags < 0) return -1;
-	return fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
+	return (remaining_bytes <= 0);
 }
 
 int StreamSocket::set_reusable(int fd) {
