@@ -49,7 +49,7 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 		epoll.track_input_edge_triggered(client_socket);
 		int connect_result{-1};
 		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
-			if(errno == EAGAIN) {
+			if(errno == EINPROGRESS) {
 				epoll.wait(1);
 				continue;
 			} else {
@@ -68,7 +68,7 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 	freeaddrinfo(results);
 
 	// Unsuccessful
-	if(pImpl == nullptr) { throw std::runtime_error(std::format("Unable to connect to {}:{}", server_name, port)); }
+	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to connect to {}:{}", server_name, port)); }
 }
 ClientSocket::~ClientSocket() {}
 
