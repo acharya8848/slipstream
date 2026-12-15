@@ -75,12 +75,12 @@ class StreamSocket {
 	/**
 	 * Set the socket to reusable mode
 	 */
-	static int set_reusable(int);
+	static int set_reusable(const FileDescriptor &);
 
 	/**
 	 * Set the socket to non-reusable mode
 	 */
-	static int set_nonreusable(int);
+	static int set_nonreusable(const FileDescriptor &);
 
   private:
 	// Hide OS interactions

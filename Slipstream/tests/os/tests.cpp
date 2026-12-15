@@ -1,5 +1,3 @@
-#include "os/clientsocket.hpp"
-#include "os/serversocket.hpp"
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -11,9 +9,11 @@ extern "C" {
 #include <sys/socket.h>
 }
 
+#include "os/clientsocket.hpp"
 #include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 #include "os/pipe.hpp"
+#include "os/serversocket.hpp"
 #include "os/signal.hpp"
 #include "os/streamsocket.hpp"
 
@@ -157,16 +157,47 @@ TEST(OSTest, SocketUnitReceive_MT) {
 	EXPECT_EQ(dataunit_copy.three, dataunit_orig.three);
 }
 
-TEST(OSTest, ServerSocketAcceptTest) {
-	// Setup
-	ServerSocket   server_socket{}; // Default port 3773
+TEST(OSTest, ClientServerConnectionTest) {
+	// Setup + Execute
+	ServerSocket   server_socket{"3773"};
 	FileDescriptor serverside_client_socket_fd{-1};
-
-	// Execute
-	std::thread	 child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
-	ClientSocket client_socket{"localhost", "3773"};
+	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
+	ClientSocket   client_socket{"localhost", "3773"};
 	child_thread.join();
 
 	// Validate
 	EXPECT_NE(serverside_client_socket_fd(), -1);
+}
+
+TEST(OSTest, ClientServerCommunicationTest) {
+	// Setup + Execute
+	ServerSocket   server_socket{"3774"};
+	FileDescriptor serverside_client_socket_fd{-1};
+	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
+	ClientSocket   client_socket{"localhost", "3774"};
+	child_thread.join();
+	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
+
+	struct Data {
+		uint64_t one;
+		uint64_t two;
+		uint64_t three;
+		uint8_t	 four;
+		uint8_t	 five;
+	};
+	Data data_orig{.one = 1, .two = 2, .three = 3, .four = 4, .five = 5};
+	Data data_copy;
+
+	// Execute
+	bool server_send_okay = server_client_stream_socket.send_one(data_orig);
+	bool client_receive_okay = client_socket.recv_one(data_copy);
+
+	// Validate
+	EXPECT_TRUE(server_send_okay);
+	EXPECT_TRUE(client_receive_okay);
+	EXPECT_EQ(data_orig.one, data_copy.one);
+	EXPECT_EQ(data_orig.two, data_copy.two);
+	EXPECT_EQ(data_orig.three, data_copy.three);
+	EXPECT_EQ(data_orig.four, data_copy.four);
+	EXPECT_EQ(data_orig.five, data_copy.five);
 }

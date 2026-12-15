@@ -1,6 +1,8 @@
+#include <cerrno>
 #include <format>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 extern "C" {
 #include <errno.h>
@@ -44,10 +46,9 @@ struct ServerSocket::ServerSocketPrivate {
 		if(!epoll.track_input_edge_triggered(sockfd)) {
 			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERRNO: {}", sockfd(), errno));
 		}
-		StreamSocket::set_reusable(sockfd());
+		StreamSocket::set_reusable(sockfd);
 		listen(sockfd(), 8);
-		socketfd(sockfd());
-		sockfd(-1);
+		socketfd = std::move(sockfd);
 	}
 
 	/**
@@ -72,18 +73,31 @@ ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
 	if((addrinfo_result = getaddrinfo(NULL, port, &hints, &results)) != 0) {
 		throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
 	}
+	EPoll epoll{};
 	for(result = results; result != NULL; result = result->ai_next) {
 		FileDescriptor server_socket{-1};
 		if(server_socket(socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
 
-		if(bind(server_socket(), result->ai_addr, result->ai_addrlen) == 0) {
+		epoll.track_input_edge_triggered(server_socket);
+		int bind_result{-1};
+		while((bind_result = bind(server_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
+			if(errno == EINPROGRESS || errno == EALREADY) {
+				epoll.wait(1);
+				continue;
+			} else {
+				break;
+			}
+		}
+		epoll.untrack_input_edge_triggered(server_socket);
+
+		if(bind_result == 0) {
 			pImpl = std::make_unique<ServerSocket::ServerSocketPrivate>(server_socket);
 			break;
 		}
 	}
 	freeaddrinfo(results);
 
-	if(pImpl == nullptr) { throw std::runtime_error(std::format("Unable to bind to any address; ERRNO: {}", errno)); }
+	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to bind to any address; ERRNO: {}", errno)); }
 }
 ServerSocket::~ServerSocket() {}
 

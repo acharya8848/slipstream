@@ -78,12 +78,12 @@ bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
 	return (remaining_bytes <= 0);
 }
 
-int StreamSocket::set_reusable(int fd) {
+int StreamSocket::set_reusable(const FileDescriptor &fd) {
 	int par = 1;
-	return setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &par, sizeof(int));
+	return setsockopt(fd(), SOL_SOCKET, SO_REUSEADDR, &par, sizeof(int));
 }
 
-int StreamSocket::set_nonreusable(int fd) {
+int StreamSocket::set_nonreusable(const FileDescriptor &fd) {
 	int par = 0;
-	return setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &par, sizeof(int));
+	return setsockopt(fd(), SOL_SOCKET, SO_REUSEADDR, &par, sizeof(int));
 }

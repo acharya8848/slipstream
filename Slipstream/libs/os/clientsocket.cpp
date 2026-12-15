@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -49,7 +50,7 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 		epoll.track_input_edge_triggered(client_socket);
 		int connect_result{-1};
 		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
-			if(errno == EINPROGRESS) {
+			if(errno == EINPROGRESS || errno == EALREADY) {
 				epoll.wait(1);
 				continue;
 			} else {
