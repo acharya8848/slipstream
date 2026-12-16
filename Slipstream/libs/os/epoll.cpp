@@ -53,6 +53,18 @@ bool EPoll::untrack_input_edge_triggered(const FileDescriptor &fd_to_untrack) no
 	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_DEL, fd_to_untrack(), &pImpl->ev) == -1 ? false : true);
 }
 
+bool EPoll::track_io_edge_triggered(const FileDescriptor &fd_to_track) noexcept {
+	pImpl->ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
+	pImpl->ev.data.fd = fd_to_track();
+	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_ADD, fd_to_track(), &pImpl->ev) == -1 ? false : true);
+}
+
+bool EPoll::untrack_io_edge_triggered(const FileDescriptor &fd_to_untrack) noexcept {
+	pImpl->ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
+	pImpl->ev.data.fd = fd_to_untrack();
+	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_DEL, fd_to_untrack(), &pImpl->ev) == -1 ? false : true);
+}
+
 bool EPoll::is_valid() const noexcept { return (pImpl->epoll_fd() != -1); }
 
 bool EPoll::wait(int timeout) noexcept {

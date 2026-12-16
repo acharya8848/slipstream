@@ -45,6 +45,18 @@ class EPoll {
 	bool untrack_input_edge_triggered(const FileDescriptor &) noexcept;
 
 	/**
+	 * Setup the epoll to track the given output in edge triggered mode
+	 * @param FileDescriptor Valid file descriptor to track
+	 */
+	bool track_io_edge_triggered(const FileDescriptor &) noexcept;
+
+	/**
+	 * Modify the epoll to untrack the given output
+	 * @param FileDescriptor Valid file descriptor to untrack
+	 */
+	bool untrack_io_edge_triggered(const FileDescriptor &) noexcept;
+
+	/**
 	 * Wait for data to be available in one of the tracked inputs
 	 * When used with an instance tracking multiple inputs, any one of them can be returned randomly
 	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever
