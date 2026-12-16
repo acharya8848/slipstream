@@ -50,14 +50,8 @@ int FileDescriptor::operator()(int new_fd) {
 
 int FileDescriptor::set_nonblocking() {
 	int flags = fcntl(pImpl->_fd, F_GETFL, 0);
-	if(flags < 0) {
-		perror("fcntl F_GETFL");
-		return -1;
-	}
-	if(fcntl(pImpl->_fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-		perror("fcntl F_SETFL");
-		return -1;
-	}
+	if(flags < 0) { return -1; }
+	if(fcntl(pImpl->_fd, F_SETFL, flags | O_NONBLOCK) < 0) { return -1; }
 	return 0;
 }
 
