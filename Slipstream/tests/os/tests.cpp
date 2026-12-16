@@ -169,12 +169,45 @@ TEST(OSTest, ClientServerConnectionTest) {
 	EXPECT_NE(serverside_client_socket_fd(), -1);
 }
 
-TEST(OSTest, ClientServerCommunicationTest) {
+TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 	// Setup + Execute
 	ServerSocket   server_socket{"3774"};
 	FileDescriptor serverside_client_socket_fd{-1};
 	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
 	ClientSocket   client_socket{"localhost", "3774"};
+	child_thread.join();
+	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
+
+	struct Data {
+		uint64_t one;
+		uint64_t two;
+		uint64_t three;
+		uint64_t four;
+		uint64_t five;
+	};
+	Data data_orig{.one = 1, .two = 2, .three = 3, .four = 4, .five = 5};
+	Data data_copy;
+
+	// Execute
+	bool server_send_okay = server_client_stream_socket.send_one(data_orig);
+	bool client_receive_okay = client_socket.recv_one(data_copy);
+
+	// Validate
+	EXPECT_TRUE(server_send_okay);
+	EXPECT_TRUE(client_receive_okay);
+	EXPECT_EQ(data_orig.one, data_copy.one);
+	EXPECT_EQ(data_orig.two, data_copy.two);
+	EXPECT_EQ(data_orig.three, data_copy.three);
+	EXPECT_EQ(data_orig.four, data_copy.four);
+	EXPECT_EQ(data_orig.five, data_copy.five);
+}
+
+TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
+	// Setup + Execute
+	ServerSocket   server_socket{"3775"};
+	FileDescriptor serverside_client_socket_fd{-1};
+	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
+	ClientSocket   client_socket{"localhost", "3775"};
 	child_thread.join();
 	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
 
@@ -189,8 +222,30 @@ TEST(OSTest, ClientServerCommunicationTest) {
 	Data data_copy;
 
 	// Execute
-	bool server_send_okay = server_client_stream_socket.send_one(data_orig);
-	bool client_receive_okay = client_socket.recv_one(data_copy);
+	// Send each piece with a delay
+	bool server_send_okay{true};
+	bool client_receive_okay{false};
+	// Receive in bulk
+	std::thread client_receive_thread([&]() {
+		// Receive everything written from the other end
+		client_receive_okay =
+			client_socket.recv_one(reinterpret_cast<void *>(&data_copy),
+								   (sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+	});
+	std::thread server_send_thread([&]() {
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.one), sizeof(Data::one));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.two), sizeof(Data::two));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.three), sizeof(Data::three));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.four), sizeof(Data::four));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.five), sizeof(Data::five));
+	});
+
+	server_send_thread.join();
+	client_receive_thread.join();
 
 	// Validate
 	EXPECT_TRUE(server_send_okay);

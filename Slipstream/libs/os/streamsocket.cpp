@@ -1,3 +1,4 @@
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -27,7 +28,7 @@ struct StreamSocket::SocketPrivate {
 	 * @param sockfd The file descriptor of the socket to use for streaming
 	 */
 	SocketPrivate(FileDescriptor &sockfd) {
-		if(!epoll.track_input_edge_triggered(sockfd)) {
+		if(!epoll.track_io_edge_triggered(sockfd)) {
 			throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
 		}
 		socketfd(sockfd());
@@ -37,7 +38,7 @@ struct StreamSocket::SocketPrivate {
 	/**
 	 * Default destructor
 	 */
-	~SocketPrivate() { epoll.untrack_input_edge_triggered(socketfd); }
+	~SocketPrivate() { epoll.untrack_io_edge_triggered(socketfd); }
 };
 
 StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
@@ -48,10 +49,14 @@ int64_t StreamSocket::recv(void *buffer, size_t max_bytes_to_read) { return read
 bool StreamSocket::recv_one(void *here, uint64_t remaining_bytes) {
 	do {
 		// Read
-		int64_t read_this_turn{0};
-		if((read_this_turn = read(pImpl->socketfd(), here, remaining_bytes)) == -1) {
-			if(errno != EWOULDBLOCK) { break; }
+		int64_t read_this_turn = read(pImpl->socketfd(), here, remaining_bytes);
+		if(read_this_turn < 0) {
+			if(errno != EAGAIN && errno != EWOULDBLOCK) { break; }
+			// Nonblocking behavior handling
 			pImpl->epoll.wait(1);
+		} else if(read_this_turn == 0) {
+			// Peer closed the connection
+			break;
 		} else {
 			remaining_bytes -= static_cast<uint64_t>(read_this_turn);
 			here = reinterpret_cast<void *>(reinterpret_cast<uint64_t>(here) + static_cast<uint64_t>(read_this_turn));
@@ -68,7 +73,8 @@ bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
 		// Write
 		int64_t written_this_turn{0};
 		if((written_this_turn = write(pImpl->socketfd(), buffer, remaining_bytes)) == -1) {
-			if(errno != EWOULDBLOCK) { break; }
+			if(errno != EAGAIN || errno != EWOULDBLOCK) { break; }
+			pImpl->epoll.wait(1);
 		} else {
 			remaining_bytes -= static_cast<uint64_t>(written_this_turn);
 			buffer = reinterpret_cast<void *>(reinterpret_cast<uint64_t>(buffer) + static_cast<uint64_t>(written_this_turn));

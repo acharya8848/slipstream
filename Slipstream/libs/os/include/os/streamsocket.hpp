@@ -28,6 +28,8 @@ class StreamSocket {
 
 	/**
 	 * Read data for one packet
+	 * Note that sizeof returns the size of the type padded to the nearest
+	 * multiple of a single stack line.
 	 * Will block until either something goes wrong or the packet is filled
 	 *
 	 * @oparam T& will be filled with data
@@ -56,6 +58,9 @@ class StreamSocket {
 
 	/**
 	 * Write data for one packet
+	 * Note that sizeof returns the size of the type padded to the nearest
+	 * multiple of a single stack line.
+	 *
 	 * @oparam T& will be filled with data
 	 * @returns false if the connection was disrupted, true otherwise
 	 */

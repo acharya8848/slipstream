@@ -27,6 +27,8 @@ class ClientSocket {
 
 	/**
 	 * Read data for one packet
+	 * Note that sizeof returns the size of the type padded to the nearest
+	 * multiple of a single stack line.
 	 * Will block until either something goes wrong or the packet is filled
 	 *
 	 * @oparam T& will be filled with data
@@ -38,6 +40,14 @@ class ClientSocket {
 	}
 
 	/**
+	 * Raw receive that guarantees the number of bytes read
+	 * @param void* buffer to fill with bytes
+	 * @param uint64_t size of the buffer in bytes
+	 * @returns True if the buffer was successfully filled, false otherwise
+	 */
+	bool recv_one(void *, uint64_t);
+
+	/**
 	 * Read raw bytes from the socket to the given buffer
 	 * @param void* The buffer pointer to use as byte array
 	 * @param max_bytes_to_read The max number of bytes to be read
@@ -47,6 +57,8 @@ class ClientSocket {
 
 	/**
 	 * Read data for one packet
+	 * Note that sizeof returns the size of the type padded to the nearest
+	 * multiple of a single stack line.
 	 * Will block until either something goes wrong or the packet is filled
 	 *
 	 * @oparam T& will be filled with data
@@ -57,11 +69,15 @@ class ClientSocket {
 		return send_one(reinterpret_cast<const void *>(&data_packet), sizeof(T));
 	}
 
-  private:
-	// Private single packet receive helper
-	bool recv_one(void *, uint64_t);
+	/**
+	 * Raw send that guarantees the number of bytes written
+	 * @param void* buffer to read bytes from
+	 * @param uint64_t size of the buffer in bytes
+	 * @returns True if the buffer was successfully sent, false otherwise
+	 */
 	bool send_one(const void *, uint64_t);
 
+  private:
 	// Hide OS interactions
 	struct ClientSocketPrivate;
 	std::unique_ptr<ClientSocketPrivate> pImpl;
