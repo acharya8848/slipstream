@@ -1,3 +1,5 @@
+#include <CLI/CLI.hpp>
+
 #include "order_book/order_book.hpp"
 
 int main() {

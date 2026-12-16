@@ -90,6 +90,13 @@ endif()
 # Subdirectories
 # --------------------------------------------------
 
+# # Vendor libraries
+
+# CLI11
+add_subdirectory(vendor/CLI11)
+set(CLI11_PRECOMPILED CACHE BOOL "ON" FORCE)
+
+# Mine
 add_subdirectory(libs)
 add_subdirectory(src)
 
