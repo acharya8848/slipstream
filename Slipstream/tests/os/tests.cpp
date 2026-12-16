@@ -161,7 +161,7 @@ TEST(OSTest, ClientServerConnectionTest) {
 	// Setup + Execute
 	ServerSocket   server_socket{"3773"};
 	FileDescriptor serverside_client_socket_fd{-1};
-	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
+	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
 	ClientSocket   client_socket{"localhost", "3773"};
 	child_thread.join();
 
@@ -173,7 +173,7 @@ TEST(OSTest, ClientServerCommunicationTest) {
 	// Setup + Execute
 	ServerSocket   server_socket{"3774"};
 	FileDescriptor serverside_client_socket_fd{-1};
-	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.ss_accept(); });
+	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
 	ClientSocket   client_socket{"localhost", "3774"};
 	child_thread.join();
 	StreamSocket server_client_stream_socket{serverside_client_socket_fd};

@@ -108,14 +108,13 @@ ServerSocket::~ServerSocket() {}
 // 	return client_socket;
 // }
 
-FileDescriptor ServerSocket::ss_accept() {
+FileDescriptor ServerSocket::accept_incoming_client() {
 	FileDescriptor client_socket{-1};
-	while(client_socket(accept(pImpl->socketfd(), &(pImpl->client_address), &(pImpl->client_address_length))) == -1) {
+	while(client_socket(accept4(pImpl->socketfd(), &(pImpl->client_address), &(pImpl->client_address_length), SOCK_NONBLOCK | SOCK_CLOEXEC)) == -1) {
 		if(errno != EAGAIN) { break; }
 
 		pImpl->epoll.wait(1);
 	}
 
-	client_socket.set_nonblocking();
 	return client_socket;
 }

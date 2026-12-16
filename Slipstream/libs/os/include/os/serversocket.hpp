@@ -21,7 +21,7 @@ class ServerSocket {
 	 * Accept connections on this socket
 	 * @returns Valid file descriptor if a client connected successfully, invalid file descriptor otherwise
 	 */
-	FileDescriptor ss_accept();
+	FileDescriptor accept_incoming_client();
 
   private:
 	// Hide OS interactions
