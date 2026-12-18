@@ -44,9 +44,9 @@ struct StreamSocket::SocketPrivate {
 StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
 StreamSocket::~StreamSocket() {}
 
-int64_t StreamSocket::recv(void *buffer, size_t max_bytes_to_read) { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
+int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
 
-bool StreamSocket::recv_one(void *here, uint64_t remaining_bytes) {
+bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) {
 	do {
 		// Read
 		int64_t read_this_turn = read(pImpl->socketfd(), here, remaining_bytes);
@@ -59,16 +59,16 @@ bool StreamSocket::recv_one(void *here, uint64_t remaining_bytes) {
 			break;
 		} else {
 			remaining_bytes -= static_cast<uint64_t>(read_this_turn);
-			here = reinterpret_cast<void *>(reinterpret_cast<uint64_t>(here) + static_cast<uint64_t>(read_this_turn));
+			here = reinterpret_cast<std::byte *>(reinterpret_cast<uint64_t>(here) + static_cast<uint64_t>(read_this_turn));
 		}
 	} while(remaining_bytes > 0);
 
 	return (remaining_bytes <= 0);
 }
 
-int64_t StreamSocket::send(const void *buffer, size_t max_bytes_to_send) { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
+int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
 
-bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
+bool StreamSocket::send_one(const std::byte *buffer, uint64_t remaining_bytes) {
 	do {
 		// Write
 		int64_t written_this_turn{0};
@@ -77,7 +77,7 @@ bool StreamSocket::send_one(const void *buffer, uint64_t remaining_bytes) {
 			pImpl->epoll.wait(1);
 		} else {
 			remaining_bytes -= static_cast<uint64_t>(written_this_turn);
-			buffer = reinterpret_cast<void *>(reinterpret_cast<uint64_t>(buffer) + static_cast<uint64_t>(written_this_turn));
+			buffer = reinterpret_cast<std::byte *>(reinterpret_cast<uint64_t>(buffer) + static_cast<uint64_t>(written_this_turn));
 		}
 	} while(remaining_bytes > 0);
 

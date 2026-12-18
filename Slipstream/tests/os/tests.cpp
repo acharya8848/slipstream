@@ -122,8 +122,8 @@ TEST(OSTest, SocketUnitReceive) {
 	struct DataUnit dataunit_copy;
 
 	// Execute
-	pipe.push(reinterpret_cast<void *>(&dataunit_orig), sizeof(DataUnit));
-	socket.recv(reinterpret_cast<void *>(&dataunit_copy), sizeof(DataUnit));
+	pipe.push(reinterpret_cast<std::byte *>(&dataunit_orig), sizeof(DataUnit));
+	socket.recv(reinterpret_cast<std::byte *>(&dataunit_copy), sizeof(DataUnit));
 
 	// Validate
 	EXPECT_EQ(dataunit_copy.one, dataunit_orig.one);
@@ -229,19 +229,19 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	std::thread client_receive_thread([&]() {
 		// Receive everything written from the other end
 		client_receive_okay =
-			client_socket.recv_one(reinterpret_cast<void *>(&data_copy),
+			client_socket.recv_one(reinterpret_cast<std::byte *>(&data_copy),
 								   (sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
 	});
 	std::thread server_send_thread([&]() {
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.one), sizeof(Data::one));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.two), sizeof(Data::two));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.three), sizeof(Data::three));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.four), sizeof(Data::four));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<void *>(&data_orig.five), sizeof(Data::five));
+		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
 	});
 
 	server_send_thread.join();

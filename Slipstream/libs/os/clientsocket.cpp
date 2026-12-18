@@ -73,8 +73,8 @@ ClientSocket::ClientSocket(const char *server_name, const char *port) : pImpl{nu
 }
 ClientSocket::~ClientSocket() {}
 
-int64_t ClientSocket::recv(void *buffer, size_t max_bytes_to_read) { return pImpl->stream_socket.recv(buffer, max_bytes_to_read); }
-bool	ClientSocket::recv_one(void *here, uint64_t remaining_bytes) { return pImpl->stream_socket.recv_one(here, remaining_bytes); }
+int64_t ClientSocket::recv(std::byte *buffer, size_t max_bytes_to_read) { return pImpl->stream_socket.recv(buffer, max_bytes_to_read); }
+bool	ClientSocket::recv_one(std::byte *here, uint64_t remaining_bytes) { return pImpl->stream_socket.recv_one(here, remaining_bytes); }
 
-int64_t ClientSocket::send(const void *buffer, size_t max_bytes_to_read) { return pImpl->stream_socket.send(buffer, max_bytes_to_read); }
-bool	ClientSocket::send_one(const void *here, uint64_t remaining_bytes) { return pImpl->stream_socket.send_one(here, remaining_bytes); }
+int64_t ClientSocket::send(const std::byte *buffer, size_t max_bytes_to_read) { return pImpl->stream_socket.send(buffer, max_bytes_to_read); }
+bool	ClientSocket::send_one(const std::byte *here, uint64_t remaining_bytes) { return pImpl->stream_socket.send_one(here, remaining_bytes); }

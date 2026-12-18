@@ -24,7 +24,7 @@ class StreamSocket {
 	 * @param max_bytes_to_read The max number of bytes to be read
 	 * @returns Number of bytes that were read
 	 */
-	int64_t recv(void *, size_t);
+	int64_t recv(std::byte *, size_t);
 
 	/**
 	 * Read data for one packet
@@ -37,7 +37,7 @@ class StreamSocket {
 	 */
 	template <typename T>
 	bool recv_one(T &data_packet) {
-		return recv_one(reinterpret_cast<void *>(&data_packet), sizeof(T));
+		return recv_one(reinterpret_cast<std::byte *>(&data_packet), sizeof(T));
 	}
 
 	/**
@@ -46,7 +46,7 @@ class StreamSocket {
 	 * @param uint64_t size of the buffer in bytes
 	 * @returns True if the buffer was successfully filled, false otherwise
 	 */
-	bool recv_one(void *, uint64_t);
+	bool recv_one(std::byte *, uint64_t);
 
 	/**
 	 * Raw write bytes from the given buffer to the socket
@@ -54,7 +54,7 @@ class StreamSocket {
 	 * @param size_t number of bytes to read from the buffer
 	 * @returns The number of bytes that were written to the socket
 	 */
-	int64_t send(const void *, size_t);
+	int64_t send(const std::byte *, size_t);
 
 	/**
 	 * Write data for one packet
@@ -66,7 +66,7 @@ class StreamSocket {
 	 */
 	template <typename T>
 	bool send_one(const T &data_packet) {
-		return send_one(reinterpret_cast<const void *>(&data_packet), sizeof(T));
+		return send_one(reinterpret_cast<const std::byte *>(&data_packet), sizeof(T));
 	}
 
 	/**
@@ -75,7 +75,7 @@ class StreamSocket {
 	 * @param uint64_t size of the buffer in bytes
 	 * @returns True if the buffer was successfully sent, false otherwise
 	 */
-	bool send_one(const void *, uint64_t);
+	bool send_one(const std::byte *, uint64_t);
 
 	/**
 	 * Set the socket to reusable mode
