@@ -19,6 +19,13 @@ class StreamSocket {
 	~StreamSocket();
 
 	/**
+	 * Block execution until something happens on the underlying socket
+	 * Utilizes the kernel level epoll structure for efficient event tracking
+	 * @param int The timeout in millisecond (-1 blocks forever)
+	 */
+	void io_wait(int &);
+
+	/**
 	 * Read raw bytes from the socket to the given buffer
 	 * @param void* The buffer pointer to use as byte array
 	 * @param max_bytes_to_read The max number of bytes to be read

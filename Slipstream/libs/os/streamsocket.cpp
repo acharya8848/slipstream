@@ -44,6 +44,8 @@ struct StreamSocket::SocketPrivate {
 StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
 StreamSocket::~StreamSocket() {}
 
+void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
+
 int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
 
 bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) {
