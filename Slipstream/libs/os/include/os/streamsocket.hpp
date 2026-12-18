@@ -8,10 +8,17 @@
 class StreamSocket {
   public:
 	/**
-	 * Default constructor
+	 * Use the provided file descriptor as a connected socket
 	 * @param FileDescriptor the file descriptor corresponding to the underlying socket
 	 */
 	StreamSocket(FileDescriptor &);
+
+	/**
+	 * Connect to a server+port as a client
+	 * @param char* The string address of the server
+	 * @param char* The port to connect to on the server
+	 */
+	StreamSocket(const char *, const char *);
 
 	/**
 	 * Default destructor
@@ -96,6 +103,6 @@ class StreamSocket {
 
   private:
 	// Hide OS interactions
-	struct SocketPrivate;
-	std::unique_ptr<SocketPrivate> pImpl;
+	struct StreamSocketPrivate;
+	std::unique_ptr<StreamSocketPrivate> pImpl;
 };

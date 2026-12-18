@@ -9,7 +9,6 @@ extern "C" {
 #include <sys/socket.h>
 }
 
-#include "os/clientsocket.hpp"
 #include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 #include "os/pipe.hpp"
@@ -162,7 +161,7 @@ TEST(OSTest, ClientServerConnectionTest) {
 	ServerSocket   server_socket{"3773"};
 	FileDescriptor serverside_client_socket_fd{-1};
 	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	ClientSocket   client_socket{"localhost", "3773"};
+	StreamSocket   client_socket{"localhost", "3773"};
 	child_thread.join();
 
 	// Validate
@@ -174,7 +173,7 @@ TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 	ServerSocket   server_socket{"3774"};
 	FileDescriptor serverside_client_socket_fd{-1};
 	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	ClientSocket   client_socket{"localhost", "3774"};
+	StreamSocket   client_socket{"localhost", "3774"};
 	child_thread.join();
 	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
 
@@ -207,7 +206,7 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	ServerSocket   server_socket{"3775"};
 	FileDescriptor serverside_client_socket_fd{-1};
 	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	ClientSocket   client_socket{"localhost", "3775"};
+	StreamSocket   client_socket{"localhost", "3775"};
 	child_thread.join();
 	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
 

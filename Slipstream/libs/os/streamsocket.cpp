@@ -9,6 +9,7 @@ extern "C" {
 #include <asm-generic/socket.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -18,7 +19,7 @@ extern "C" {
 #include "os/filedescriptor.hpp"
 #include "os/streamsocket.hpp"
 
-struct StreamSocket::SocketPrivate {
+struct StreamSocket::StreamSocketPrivate {
 	FileDescriptor socketfd{-1};
 	EPoll		   epoll{};
 
@@ -27,7 +28,7 @@ struct StreamSocket::SocketPrivate {
 	 * Provided file descriptor will be in an invalid state after successful construction
 	 * @param sockfd The file descriptor of the socket to use for streaming
 	 */
-	SocketPrivate(FileDescriptor &sockfd) {
+	StreamSocketPrivate(FileDescriptor &sockfd) {
 		if(!epoll.track_io_edge_triggered(sockfd)) {
 			throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
 		}
@@ -38,10 +39,56 @@ struct StreamSocket::SocketPrivate {
 	/**
 	 * Default destructor
 	 */
-	~SocketPrivate() { epoll.untrack_io_edge_triggered(socketfd); }
+	~StreamSocketPrivate() { epoll.untrack_io_edge_triggered(socketfd); }
 };
 
-StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::SocketPrivate>(socketfd)} {}
+StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::StreamSocketPrivate>(socketfd)} {}
+StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nullptr} {
+	// Some space
+	struct addrinfo hints, *results, *result;
+
+	// Name resolution
+	hints.ai_family = AF_UNSPEC;	 /* Allow IPv4 or IPv6 */
+	hints.ai_socktype = SOCK_STREAM; /* TCP socket */
+	hints.ai_flags = 0;				 /* No flags */
+	hints.ai_protocol = 0;			 /* Any protocol */
+	int getaddrinfo_result;
+	if((getaddrinfo_result = getaddrinfo(server_name, port, &hints, &results)) < 0) {
+		throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERRNO: {}", server_name, gai_strerror(getaddrinfo_result)));
+	}
+
+	EPoll epoll{};
+	for(result = results; result != NULL; result = result->ai_next) {
+		// Client socket setup
+		FileDescriptor client_socket{-1};
+		if(client_socket(socket(result->ai_family, result->ai_socktype | SOCK_NONBLOCK, result->ai_protocol)) == -1) { continue; }
+
+		// Connect
+		epoll.track_input_edge_triggered(client_socket);
+		int connect_result{-1};
+		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
+			if(errno == EINPROGRESS || errno == EALREADY) {
+				epoll.wait(1);
+				continue;
+			} else {
+				break;
+			}
+		}
+		epoll.untrack_input_edge_triggered(client_socket);
+
+		if(connect_result != 0) { continue; }
+
+		pImpl = std::make_unique<StreamSocket::StreamSocketPrivate>(client_socket);
+		break;
+	}
+
+	// Cleanup
+	freeaddrinfo(results);
+
+	// Unsuccessful
+	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to connect to {}:{}", server_name, port)); }
+}
+
 StreamSocket::~StreamSocket() {}
 
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
