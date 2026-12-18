@@ -2,7 +2,18 @@
 #include <cstdint>
 #include <string>
 
+#define SLIPSTREAM_VERSION "0.0.1a"
+
 namespace {
+
+// Custom help text formatter (trivial for the time being)
+class HelpFormatter : public CLI::Formatter {
+  public:
+	/**
+	 * Default constructor
+	 */
+	HelpFormatter() : Formatter() {}
+};
 
 /**
 slipstream \
@@ -28,21 +39,56 @@ float band_bps;
 // Market data listen host
 std::string md_host;
 // Market data listen port
-std::string md_port;
+uint16_t md_port_uint16;
 // Order entry listen host
 std::string oe_host;
 // Order entry listen port
-std::string oe_port;
+uint16_t oe_port_uint16;
 // Transport protocol to use
 std::string transport;
 
+/**
+ * Add options the server is capable of handling
+ * @param app Pointer to the CLI11 application to set with options
+ */
 void construct_cli_parser(CLI::App *app) {
 	// Name and description
-	app->name("Slipstream")->description("Lightspeed volume weighted trade benchmarking system.");
+	app->name("Slipstream")->description("Lightspeed trade engine with vwap benchmarking.");
+
+	// Help formatting
+	auto fmt = std::make_shared<HelpFormatter>();
+	fmt->column_width(15);
+	app->set_help_flag("");
+	app->set_help_all_flag("-h,--help", "Display this help contents");
+	app->formatter(fmt);
 
 	// Options
-	app->add_option("-s,--symbol", symbol, "the symbol to track and benchmark")->ignore_case();
-	app->add_option("");
+	app->set_version_flag("-v,--version", SLIPSTREAM_VERSION);
+	app->add_option("-s,--symbol", symbol, "the instrument symbol to trade")->ignore_case()->required();
+	app->add_option("-q,--max-quantity", max_quantity, "the maximum quantity of an instrument a single trade can mobilize")
+		->ignore_case()
+		->required();
+	app->add_option("-c,--participation-cap", participation_cap, "the overall market participation cap")
+		->ignore_case()
+		->check(CLI::Range(0.0, 1.0))
+		->required();
+	app->add_option("-w,--vwap-window-ms", vwap_window_ms, "the window duration in milliseconds for the weighted average computation")
+		->ignore_case()
+		->required();
+	app->add_option("-b,--band-bps", band_bps, "the basis point edge required for a trade to be accepted")
+		->ignore_case()
+		->check(CLI::Range(0.0, 10000.0))
+		->required();
+	app->add_option("--md-host", md_host, "the hostname to listen at for the market data client")->ignore_case()->required();
+	app->add_option("--md-port", md_port_uint16, "the port to listen at for the market data client")
+		->ignore_case()
+		->check(CLI::Range(1025, 65535))
+		->required();
+	app->add_option("--oe-host", oe_host, "the hostname to listen at for the order entry client")->ignore_case()->required();
+	app->add_option("--oe-port", oe_port_uint16, "the port to listen at for the order entry client")
+		->ignore_case()
+		->check(CLI::Range(1025, 65535))
+		->required();
 }
 
 }; // namespace
@@ -52,7 +98,8 @@ int main(int argc, char **argv) {
 	CLI::App app;
 	construct_cli_parser(&app);
 
-	// Add
+	// Parse the provided arguments
+	CLI11_PARSE(app, argc, argv);
 
 	return 0;
 }
