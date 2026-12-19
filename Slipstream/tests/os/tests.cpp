@@ -268,3 +268,82 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	EXPECT_EQ(data_orig.four, data_copy.four);
 	EXPECT_EQ(data_orig.five, data_copy.five);
 }
+
+TEST(OSTest, MultiClientServerCommunicationTest_Interrupt) {
+	// Setup + Execute
+	// Server setup
+	ServerSocket server_socket;
+	StreamSocket server_client_stream_socket_3776;
+	StreamSocket server_client_stream_socket_3777;
+	server_socket.listen("3776", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3776 = std::move(client_stream_socket); });
+	server_socket.listen("3777", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3777 = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	// Client setup
+	StreamSocket client_socket_3776{"localhost", "3776"};
+	StreamSocket client_socket_3777{"localhost", "3777"};
+	server_socket.stop();
+	server_accept_thread.join();
+
+	struct Data {
+		uint64_t one;
+		uint64_t two;
+		uint64_t three;
+		uint8_t	 four;
+		uint8_t	 five;
+	};
+	Data data_orig{.one = 1, .two = 2, .three = 3, .four = 4, .five = 5};
+	Data data_copy_3776;
+	Data data_copy_3777;
+
+	// Execute
+	// Send each piece with a delay
+	bool server_send_okay_3776{true};
+	bool client_receive_okay_3776{false};
+	bool server_send_okay_3777{true};
+	bool client_receive_okay_3777{false};
+	// Receive in bulk
+	std::thread client_receive_thread([&]() {
+		// Receive everything written from the other end
+		client_receive_okay_3776 =
+			client_socket_3776.recv_one(reinterpret_cast<std::byte *>(&data_copy_3776),
+										(sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+		client_receive_okay_3777 =
+			client_socket_3777.recv_one(reinterpret_cast<std::byte *>(&data_copy_3777),
+										(sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+	});
+	std::thread server_send_thread([&]() {
+		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
+		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
+		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
+		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
+		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
+		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
+	});
+
+	server_send_thread.join();
+	client_receive_thread.join();
+
+	// Validate
+	EXPECT_TRUE(server_send_okay_3776);
+	EXPECT_TRUE(server_send_okay_3777);
+	EXPECT_TRUE(client_receive_okay_3776);
+	EXPECT_TRUE(client_receive_okay_3777);
+	EXPECT_EQ(data_orig.one, data_copy_3776.one);
+	EXPECT_EQ(data_orig.one, data_copy_3777.one);
+	EXPECT_EQ(data_orig.two, data_copy_3776.two);
+	EXPECT_EQ(data_orig.two, data_copy_3777.two);
+	EXPECT_EQ(data_orig.three, data_copy_3776.three);
+	EXPECT_EQ(data_orig.three, data_copy_3777.three);
+	EXPECT_EQ(data_orig.four, data_copy_3776.four);
+	EXPECT_EQ(data_orig.four, data_copy_3777.four);
+	EXPECT_EQ(data_orig.five, data_copy_3776.five);
+	EXPECT_EQ(data_orig.five, data_copy_3777.five);
+}
