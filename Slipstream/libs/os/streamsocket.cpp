@@ -73,7 +73,6 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 		epoll.track_input_edge_triggered(client_socket);
 		int connect_result{-1};
 		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) == -1) {
-			int copied_errno = errno;
 			if(errno != EINPROGRESS && errno != EALREADY) { break; }
 
 			epoll.wait(1);
