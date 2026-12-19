@@ -1,16 +1,17 @@
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <string>
 
-#include "os/filedescriptor.hpp"
+#include "os/streamsocket.hpp"
 
 class ServerSocket {
   public:
 	/**
 	 * Default constructor
-	 * @param the port to bind to
 	 */
-	ServerSocket(const char * = "3773");
+	ServerSocket();
 
 	/**
 	 * Default destructor
@@ -18,10 +19,24 @@ class ServerSocket {
 	~ServerSocket();
 
 	/**
-	 * Accept connections on this socket
-	 * @returns Valid file descriptor if a client connected successfully, invalid file descriptor otherwise
+	 * Register a new server that listens for incoming connection requests
+	 * @param string the port to listen at for connections in
+	 * @param void(FileDescriptor&&) Callback to hit when a new client connects successfully
+	 * @returns true if a server listening on the given port was successfully spun up, false otherwise
 	 */
-	FileDescriptor accept_incoming_client();
+	bool listen(std::string, std::function<void(StreamSocket &&)>);
+
+	/**
+	 * Start listening on the registered set of servers
+	 * Blocking function expected to be run on an independent thread
+	 * Will close all servers when returning
+	 */
+	void start_listening();
+
+	/**
+	 * Stop signal (at most 1.5 ms acknowledgment time)
+	 */
+	void stop();
 
   private:
 	// Hide OS interactions

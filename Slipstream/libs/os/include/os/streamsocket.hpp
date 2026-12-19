@@ -8,6 +8,11 @@
 class StreamSocket {
   public:
 	/**
+	 * Defaut constructor that will need its file descriptor replaced later on
+	 */
+	StreamSocket();
+
+	/**
 	 * Use the provided file descriptor as a connected socket
 	 * @param FileDescriptor the file descriptor corresponding to the underlying socket
 	 */
@@ -21,9 +26,24 @@ class StreamSocket {
 	StreamSocket(const char *, const char *);
 
 	/**
+	 * Move cnstructor
+	 */
+	StreamSocket(StreamSocket &&);
+
+	/**
+	 * Move assignment
+	 */
+	StreamSocket &operator=(StreamSocket &&);
+
+	/**
 	 * Default destructor
 	 */
 	~StreamSocket();
+
+	/**
+	 * Check if the socket file descriptor is valid
+	 */
+	bool is_valid() const noexcept;
 
 	/**
 	 * Block execution until something happens on the underlying socket

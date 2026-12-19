@@ -1,8 +1,10 @@
 #include <cerrno>
 #include <format>
+#include <functional>
+#include <map>
 #include <memory>
 #include <stdexcept>
-#include <utility>
+#include <thread>
 
 extern "C" {
 #include <errno.h>
@@ -17,11 +19,13 @@ extern "C" {
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
 
+#define MAX_CONNECTION_QUEUE 8
+
 struct ServerSocket::ServerSocketPrivate {
 	/**
 	 * The underlying socket file descriptor
 	 */
-	FileDescriptor socketfd{-1};
+	std::map<int, std::function<void(StreamSocket &&)>> client_callbacks;
 
 	/**
 	 * Synchronization mechanism
@@ -39,25 +43,85 @@ struct ServerSocket::ServerSocketPrivate {
 	socklen_t client_address_length;
 
 	/**
-	 * Default constructor
-	 * @param sockfd The file descriptor for the underlying socket
+	 * Storage to retrieve the file descriptors that are ready for some processing
 	 */
-	ServerSocketPrivate(FileDescriptor &sockfd) {
-		if(!epoll.track_input_edge_triggered(sockfd)) {
-			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERRNO: {}", sockfd(), errno));
+	std::vector<int> triggered_events;
+
+	/**
+	 * Stop signal
+	 */
+	bool stop{false};
+
+	/**
+	 * Default constructor
+	 */
+	ServerSocketPrivate() {}
+
+	/**
+	 * Register new accept handler for a server socket
+	 * @param server_fd The server file descriptor to listen for new connections at
+	 * @param new_cliet_handler Callback that takes the stream socket to the new client as its sole argument
+	 */
+	void register_new_acept_handler(FileDescriptor &&server_fd, std::function<void(StreamSocket &&)> new_client_handler) {
+		// Track input on this socket
+		if(!epoll.track_input_edge_triggered(server_fd)) {
+			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERRNO: {}", server_fd(), errno));
 		}
-		listen(sockfd(), 8);
-		sockfd.set_nonblocking();
-		socketfd = std::move(sockfd);
+
+		// Register new connection callback for this socket
+		// WARNING: Unsure if the server_fd is moved into the map or copied.
+		//			If it is copied, the server file descriptor will be closed immediately after return!!
+		client_callbacks[server_fd()] = new_client_handler;
+
+		// Don't let the destructor close the file descriptor
+		server_fd(-1);
+	}
+
+	/**
+	 * Listen and accept connections on the server socket until told to stop
+	 */
+	void start_listening() {
+		triggered_events.reserve(1);
+		// Go until told to stop
+		while(!stop) {
+			// Wait on input activity on server sockets
+			int ready_events_count = epoll.wait_many(1, triggered_events);
+			if(ready_events_count < 0) { continue; }
+
+			for(const int &ready_file_descriptor : triggered_events) {
+				// Accept all connections
+				while(true) {
+					int client_socket{-1};
+					if((client_socket = accept4(ready_file_descriptor, &client_address, &client_address_length, SOCK_NONBLOCK | SOCK_CLOEXEC)) ==
+					   -1) {
+						break;
+					}
+
+					// Create a stream socket and invoke the registered callback
+					FileDescriptor new_client_fd{client_socket};
+					StreamSocket   new_client{new_client_fd};
+					client_callbacks[ready_file_descriptor](std::move(new_client));
+				}
+			}
+		}
+
+		// Acknowledge the stop
+		stop = false;
 	}
 
 	/**
 	 * Default destructor
 	 */
-	~ServerSocketPrivate() { epoll.untrack_input_edge_triggered(socketfd); }
+	~ServerSocketPrivate() {
+		// Loop over each socket we're listening on and close them
+		for(const auto &socket_handler_pair : client_callbacks) { FileDescriptor socket_fd{socket_handler_pair.first}; }
+	}
 };
 
-ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
+ServerSocket::ServerSocket() : pImpl{std::make_unique<ServerSocketPrivate>()} {}
+ServerSocket::~ServerSocket() {}
+
+bool ServerSocket::listen(std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
 	struct addrinfo	 hints;
 	struct addrinfo *results, *result;
 
@@ -70,9 +134,10 @@ ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
 	hints.ai_addr = NULL;
 	hints.ai_next = NULL;
 	int addrinfo_result;
-	if((addrinfo_result = getaddrinfo(NULL, port, &hints, &results)) != 0) {
+	if((addrinfo_result = getaddrinfo(NULL, port.c_str(), &hints, &results)) != 0) {
 		throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
 	}
+	bool server_socket_creation_success{false};
 	for(result = results; result != NULL; result = result->ai_next) {
 		// Create a new reusable socket (blocking)
 		FileDescriptor server_socket{-1};
@@ -82,39 +147,31 @@ ServerSocket::ServerSocket(const char *port) : pImpl{nullptr} {
 		// Attempt to bind socket to resolved address and port
 		if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) { continue; }
 
-		pImpl = std::make_unique<ServerSocket::ServerSocketPrivate>(server_socket);
+		// Ready up to listen on the new socket
+		::listen(server_socket(), MAX_CONNECTION_QUEUE);
+
+		// Turn into a non-blocking socket
+		server_socket.set_nonblocking();
+
+		// Register the callback with the server
+		pImpl->register_new_acept_handler(std::move(server_socket), new_client_handler);
+
+		// Mark successful setup
+		server_socket_creation_success = true;
+
 		break;
 	}
 	freeaddrinfo(results);
 
-	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to bind to any address; ERRNO: {}", errno)); }
+	return server_socket_creation_success;
 }
-ServerSocket::~ServerSocket() {}
 
-/**
- * The OS interactions escape through the header definitions if I were to expose this implementation.
- * I am unable to think of a way to facilitate this without making use of void*, so I'll let it be.
- * For the time being, that is.
- */
-// FileDescriptor alt_ss_accept(struct sockaddr *client_address, uint32_t *client_address_length) {
-// 	FileDescriptor client_socket{-1};
-// 	while(client_socket(accept(pImpl->socketfd(), client_address, client_address_length)) == -1) {
-// 		if(errno != EAGAIN) { break; }
-//
-// 		pImpl->epoll.wait(1);
-// 	}
-//
-// 	client_socket.set_nonblocking();
-// 	return client_socket;
-// }
+void ServerSocket::start_listening() { pImpl->start_listening(); }
 
-FileDescriptor ServerSocket::accept_incoming_client() {
-	FileDescriptor client_socket{-1};
-	while(client_socket(accept4(pImpl->socketfd(), &(pImpl->client_address), &(pImpl->client_address_length), SOCK_NONBLOCK | SOCK_CLOEXEC)) == -1) {
-		if(errno != EAGAIN) { break; }
+void ServerSocket::stop() {
+	// Signal stop intent
+	pImpl->stop = true;
 
-		pImpl->epoll.wait(1);
-	}
-
-	return client_socket;
+	// Wait for acknowldgement
+	while(!pImpl->stop) { std::this_thread::sleep_for(std::chrono::microseconds(500)); }
 }

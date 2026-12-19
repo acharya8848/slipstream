@@ -29,11 +29,13 @@ struct StreamSocket::StreamSocketPrivate {
 	 * @param sockfd The file descriptor of the socket to use for streaming
 	 */
 	StreamSocketPrivate(FileDescriptor &sockfd) {
-		if(!epoll.track_io_edge_triggered(sockfd)) {
-			throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
+		if(sockfd() != -1) {
+			if(!epoll.track_io_edge_triggered(sockfd)) {
+				throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
+			}
+			socketfd(sockfd());
+			sockfd(-1);
 		}
-		socketfd(sockfd());
-		sockfd(-1);
 	}
 
 	/**
@@ -42,6 +44,10 @@ struct StreamSocket::StreamSocketPrivate {
 	~StreamSocketPrivate() { epoll.untrack_io_edge_triggered(socketfd); }
 };
 
+StreamSocket::StreamSocket() {
+	FileDescriptor fd = {-1};
+	pImpl = std::make_unique<StreamSocketPrivate>(fd);
+}
 StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::StreamSocketPrivate>(socketfd)} {}
 StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nullptr} {
 	// Some space
@@ -66,17 +72,17 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 		// Connect
 		epoll.track_input_edge_triggered(client_socket);
 		int connect_result{-1};
-		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) != 0) {
-			if(errno == EINPROGRESS || errno == EALREADY) {
-				epoll.wait(1);
-				continue;
-			} else {
-				break;
-			}
+		while((connect_result = connect(client_socket(), result->ai_addr, result->ai_addrlen)) == -1) {
+			int copied_errno = errno;
+			if(errno != EINPROGRESS && errno != EALREADY) { break; }
+
+			epoll.wait(1);
+			continue;
 		}
+
 		epoll.untrack_input_edge_triggered(client_socket);
 
-		if(connect_result != 0) { continue; }
+		if(connect_result < 0) { continue; }
 
 		pImpl = std::make_unique<StreamSocket::StreamSocketPrivate>(client_socket);
 		break;
@@ -89,7 +95,25 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to connect to {}:{}", server_name, port)); }
 }
 
+StreamSocket::StreamSocket(StreamSocket &&other) {
+	FileDescriptor other_socketfd = std::move(other.pImpl->socketfd);
+	other.pImpl->epoll.untrack_input_edge_triggered(other_socketfd);
+	pImpl->epoll.track_input_edge_triggered(other_socketfd);
+	pImpl = std::make_unique<StreamSocketPrivate>(other_socketfd);
+}
+
+StreamSocket &StreamSocket::operator=(StreamSocket &&other) {
+	FileDescriptor other_socketfd = std::move(other.pImpl->socketfd);
+	other.pImpl->epoll.untrack_input_edge_triggered(other_socketfd);
+	pImpl->epoll.track_input_edge_triggered(other_socketfd);
+	pImpl = std::make_unique<StreamSocketPrivate>(other_socketfd);
+
+	return *this;
+}
+
 StreamSocket::~StreamSocket() {}
+
+bool StreamSocket::is_valid() const noexcept { return (pImpl->socketfd() != -1); }
 
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
 

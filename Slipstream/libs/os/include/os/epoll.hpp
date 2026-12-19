@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 #include "os/filedescriptor.hpp"
 
@@ -71,7 +72,15 @@ class EPoll {
 	 * @returns Number of events that fired
 	 */
 	template <std::size_t N>
-	int wait_many(int, std::array<FileDescriptor, N> &) noexcept;
+	int wait_many(int, std::array<FileDescriptor, N> &);
+
+	/**
+	 * Wait for tracked inputs to be ready
+	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever)
+	 * @param vector<SubjectFD> The array to put event triggering FDs in
+	 * @returns Number of events that fired
+	 */
+	int wait_many(int, std::vector<int> &);
 
   private:
 	// Hide OS interactions

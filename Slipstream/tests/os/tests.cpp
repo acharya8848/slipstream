@@ -158,24 +158,34 @@ TEST(OSTest, SocketUnitReceive_MT) {
 
 TEST(OSTest, ClientServerConnectionTest) {
 	// Setup + Execute
-	ServerSocket   server_socket{"3773"};
-	FileDescriptor serverside_client_socket_fd{-1};
-	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	StreamSocket   client_socket{"localhost", "3773"};
-	child_thread.join();
+	// Server setup
+	ServerSocket server_socket;
+	StreamSocket server_client_stream_socket;
+	EXPECT_TRUE(server_socket.listen("3773", [&](StreamSocket &&client_stream_socket) {
+		// Move the socket into our local scope
+		server_client_stream_socket = std::move(client_stream_socket);
+	}));
+	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	// Client setup
+	StreamSocket stream_socket{"localhost", "3773"};
+	server_socket.stop();
+	server_accept_thread.join();
 
 	// Validate
-	EXPECT_NE(serverside_client_socket_fd(), -1);
+	EXPECT_TRUE(server_client_stream_socket.is_valid());
 }
 
 TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 	// Setup + Execute
-	ServerSocket   server_socket{"3774"};
-	FileDescriptor serverside_client_socket_fd{-1};
-	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	StreamSocket   client_socket{"localhost", "3774"};
-	child_thread.join();
-	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
+	// Server setup
+	ServerSocket server_socket;
+	StreamSocket server_client_stream_socket;
+	server_socket.listen("3774", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	// Client setup
+	StreamSocket client_socket{"localhost", "3774"};
+	server_socket.stop();
+	server_accept_thread.join();
 
 	struct Data {
 		uint64_t one;
@@ -203,12 +213,15 @@ TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 
 TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	// Setup + Execute
-	ServerSocket   server_socket{"3775"};
-	FileDescriptor serverside_client_socket_fd{-1};
-	std::thread	   child_thread([&]() { serverside_client_socket_fd = server_socket.accept_incoming_client(); });
-	StreamSocket   client_socket{"localhost", "3775"};
-	child_thread.join();
-	StreamSocket server_client_stream_socket{serverside_client_socket_fd};
+	// Server setup
+	ServerSocket server_socket;
+	StreamSocket server_client_stream_socket;
+	server_socket.listen("3775", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	// Client setup
+	StreamSocket client_socket{"localhost", "3775"};
+	server_socket.stop();
+	server_accept_thread.join();
 
 	struct Data {
 		uint64_t one;

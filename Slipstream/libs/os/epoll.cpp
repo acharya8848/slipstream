@@ -1,4 +1,6 @@
 #include <array>
+#include <atomic>
+#include <cstdint>
 #include <format>
 #include <vector>
 
@@ -23,9 +25,28 @@ struct EPoll::EPollPrivate {
 	std::vector<struct epoll_event> evs;
 
 	/**
+	 * Total count of fds being tracked by this instance
+	 */
+	std::atomic<size_t> tracked_fds_count{0};
+
+	/**
 	 * Integer file-director corresponding to the epoll instance
 	 */
 	FileDescriptor epoll_fd{-1};
+
+	/**
+	 * Thin wrapper over epoll_ctl
+	 */
+	bool ctl(int op, const FileDescriptor &fd_to_track, uint32_t fd_triggers) {
+		ev.events = fd_triggers;
+		ev.data.fd = fd_to_track();
+		if(epoll_ctl(epoll_fd(), op, fd_to_track(), &ev) == -1) {
+			return false;
+		} else {
+			tracked_fds_count++;
+			return true;
+		}
+	}
 
 	EPollPrivate() {
 		// Create the epoll fd
@@ -42,27 +63,19 @@ EPoll::~EPoll() {}
 const FileDescriptor &EPoll::get_epoll_fd() const noexcept { return pImpl->epoll_fd; }
 
 bool EPoll::track_input_edge_triggered(const FileDescriptor &fd_to_track) noexcept {
-	pImpl->ev.events = EPOLLIN | EPOLLET;
-	pImpl->ev.data.fd = fd_to_track();
-	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_ADD, fd_to_track(), &pImpl->ev) == -1 ? false : true);
+	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, EPOLLIN | EPOLLET);
 }
 
 bool EPoll::untrack_input_edge_triggered(const FileDescriptor &fd_to_untrack) noexcept {
-	pImpl->ev.events = EPOLLIN | EPOLLET;
-	pImpl->ev.data.fd = fd_to_untrack();
-	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_DEL, fd_to_untrack(), &pImpl->ev) == -1 ? false : true);
+	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, EPOLLIN | EPOLLET);
 }
 
 bool EPoll::track_io_edge_triggered(const FileDescriptor &fd_to_track) noexcept {
-	pImpl->ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
-	pImpl->ev.data.fd = fd_to_track();
-	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_ADD, fd_to_track(), &pImpl->ev) == -1 ? false : true);
+	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, EPOLLIN | EPOLLOUT | EPOLLET);
 }
 
 bool EPoll::untrack_io_edge_triggered(const FileDescriptor &fd_to_untrack) noexcept {
-	pImpl->ev.events = EPOLLIN | EPOLLOUT | EPOLLET;
-	pImpl->ev.data.fd = fd_to_untrack();
-	return (epoll_ctl(pImpl->epoll_fd(), EPOLL_CTL_DEL, fd_to_untrack(), &pImpl->ev) == -1 ? false : true);
+	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, EPOLLIN | EPOLLOUT | EPOLLET);
 }
 
 bool EPoll::is_valid() const noexcept { return (pImpl->epoll_fd() != -1); }
@@ -73,7 +86,7 @@ bool EPoll::wait(int timeout) noexcept {
 }
 
 template <std::size_t N>
-int EPoll::wait_many(int timeout, std::array<FileDescriptor, N> &subject_fds) noexcept {
+int EPoll::wait_many(int timeout, std::array<FileDescriptor, N> &subject_fds) {
 	if(pImpl->evs.capacity() < N) { pImpl->evs.reserve(N); }
 
 	int events_count{0};
@@ -81,6 +94,25 @@ int EPoll::wait_many(int timeout, std::array<FileDescriptor, N> &subject_fds) no
 		for(int i = 0; i < events_count; i++) {
 			const auto &event = pImpl->evs.at(static_cast<size_t>(i));
 			subject_fds[i](event.data.fd);
+		}
+	}
+	return events_count;
+}
+
+int EPoll::wait_many(int timeout, std::vector<int> &subject_fds) {
+	size_t tracked_fds_count{pImpl->tracked_fds_count};
+	if(pImpl->evs.capacity() < tracked_fds_count) { pImpl->evs.reserve(tracked_fds_count); }
+	if(subject_fds.capacity() < tracked_fds_count) { subject_fds.reserve(tracked_fds_count); }
+
+	// Clean old data
+	subject_fds.clear();
+
+	// Check for new events
+	int events_count{-1};
+	if((events_count = epoll_wait(pImpl->epoll_fd(), pImpl->evs.data(), static_cast<int>(tracked_fds_count), timeout)) > 0) {
+		for(int i = 0; i < events_count; i++) {
+			const auto &event = pImpl->evs.data()[i];
+			subject_fds.push_back(event.data.fd);
 		}
 	}
 	return events_count;
