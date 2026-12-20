@@ -175,6 +175,7 @@ bool ServerSocket::listen(std::string port, std::function<void(StreamSocket &&)>
 }
 
 bool ServerSocket::listen(std::string host, std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
+	if(host.empty()) { return pImpl->listen(NULL, port.c_str(), new_client_handler); }
 	return pImpl->listen(host.c_str(), port.c_str(), new_client_handler);
 }
 

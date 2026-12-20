@@ -3,6 +3,7 @@
 #include "slipstream/options.hpp"
 
 void SlipStream::run() {
+	// Given input echo for debugging
 	logger.debug("MarketData Host:\t'{}'", md_host);
 	logger.debug("MarketData Port:\t'{}'", md_port);
 	logger.debug("OrderEntry Host:\t'{}'", oe_host);

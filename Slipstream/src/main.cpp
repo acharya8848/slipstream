@@ -41,11 +41,11 @@ uint16_t vwap_window_ms;
 // Required basis point edge for trade to be accepted
 float band_bps;
 // Market data listen host
-std::string md_host;
+std::string md_host{""};
 // Market data listen port
 uint16_t md_port_uint16;
 // Order entry listen host
-std::string oe_host;
+std::string oe_host{""};
 // Order entry listen port
 uint16_t oe_port_uint16;
 // Transport protocol to use
@@ -83,12 +83,12 @@ void construct_cli_parser(CLI::App *app) {
 		->ignore_case()
 		->check(CLI::Range(0.0, 10000.0))
 		->required();
-	app->add_option("--md-host", md_host, "the hostname to listen at for the market data client")->ignore_case()->required();
+	app->add_option("--md-host", md_host, "the hostname to listen at for the market data client")->ignore_case();
 	app->add_option("--md-port", md_port_uint16, "the port to listen at for the market data client")
 		->ignore_case()
 		->check(CLI::Range(1025, 65535))
 		->required();
-	app->add_option("--oe-host", oe_host, "the hostname to listen at for the order entry client")->ignore_case()->required();
+	app->add_option("--oe-host", oe_host, "the hostname to listen at for the order entry client")->ignore_case();
 	app->add_option("--oe-port", oe_port_uint16, "the port to listen at for the order entry client")
 		->ignore_case()
 		->check(CLI::Range(1025, 65535))
