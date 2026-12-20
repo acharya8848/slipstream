@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <string>
 
@@ -43,7 +44,9 @@ class SlipStream {
 		participation_cap{_participation_cap},
 		vwap_window_ms{_vwap_window_ms},
 		band_bps{_band_bps},
-		logger{Logger::getInstance().new_logger("slipstream_server")} {}
+		logger{Logger::getInstance().new_logger("slipstream_server")} {
+		logger.set_level(spdlog::level::trace);
+	}
 
 	/**
 	 * Start the server

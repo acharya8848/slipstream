@@ -19,12 +19,12 @@ struct Logger::LoggerPrivate {
 		sinks.reserve(2);
 
 		// Create and register sinks
-		// Console sink ( >= warning)
+		// Console sink ( >= warning) [0]
 		auto console_color_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 		console_color_sink->set_level(spdlog::level::warn);
 		console_color_sink->set_pattern("[slipstream] [%^%l%$] %v");
 		sinks.push_back(console_color_sink);
-		// File sink (everything)
+		// File sink (everything) [1]
 		auto universal_file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>("logs/slipstream.txt", true);
 		universal_file_sink->set_level(spdlog::level::trace);
 		sinks.push_back(universal_file_sink);
