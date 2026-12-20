@@ -48,6 +48,8 @@ struct FrameHeader {
 	 */
 	uint8_t version;
 };
+// Accurate size of the FrameHead message
+inline size_t FrameHeaderSize = sizeof(FrameHeader::body_len) + sizeof(FrameHeader::msg_type) + sizeof(FrameHeader::version);
 
 /**
  * Quote body message
@@ -83,6 +85,9 @@ struct Quote {
 	 */
 	int64_t ask_px;
 };
+// Accurate size of the Quote message
+inline size_t QuoteSize =
+	sizeof(Quote::symbol) + sizeof(Quote::ts_ns) + sizeof(Quote::bid_qty) + sizeof(Quote::bid_px) + sizeof(Quote::ask_qty) + sizeof(Quote::ask_px);
 
 /**
  * Trade body message
@@ -118,6 +123,9 @@ struct Trade {
 	 */
 	int64_t id;
 };
+// Accurate size of the Trade message
+inline size_t TradeSize =
+	sizeof(Trade::symbol) + sizeof(Trade::ts_ns) + sizeof(Trade::qty) + sizeof(Trade::px) + sizeof(Trade::aggressor) + sizeof(Trade::id);
 
 /**
  * Heartbeat body message
@@ -128,6 +136,8 @@ struct HeartBeat {
 	 */
 	uint64_t ts_ns;
 };
+// Accurate size of the HeartBeat message
+inline size_t HeartBeatSize = sizeof(HeartBeat::ts_ns);
 
 /**
  * Session control body message
@@ -143,6 +153,8 @@ struct SessionControl {
 	 */
 	SessionControlState state;
 };
+// Accurate size of the SessionControl message
+inline size_t SessionControlSize = sizeof(SessionControl::ts_ns) + sizeof(SessionControl::state);
 
 /**
  * Order completion details
@@ -188,6 +200,9 @@ struct NewOrder {
 	 */
 	int64_t limit_px;
 };
+// Accurate size of the SessionControl message
+inline size_t NewOrderSize = sizeof(NewOrder::client_order_id) + sizeof(NewOrder::symbol) + sizeof(NewOrder::status) + sizeof(NewOrder::ts_ns) +
+							 sizeof(NewOrder::trade_id) + sizeof(NewOrder::aggressor) + sizeof(NewOrder::qty) + sizeof(NewOrder::limit_px);
 
 /**
  * <unsure what this one is>
@@ -223,5 +238,8 @@ struct ExecReport {
 	 */
 	ExecReportReason reason_code;
 };
+// Accurate size of the SessionControl message
+inline size_t ExecReportSize = sizeof(ExecReport::client_order_id) + sizeof(ExecReport::ts_ns) + sizeof(ExecReport::status) +
+							   sizeof(ExecReport::filled_qty) + sizeof(ExecReport::avg_px) + sizeof(ExecReport::reason_code);
 
 }; // namespace SlipstreamData
