@@ -11,7 +11,7 @@ target_include_directories(
   order_book
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/order_book/include>)
 
-# EPoll (linux) abstraction
+# OS abstraction
 
 # # Register library
 set(OS_SOURCES os/epoll.cpp os/pipe.cpp os/signal.cpp os/streamsocket.cpp
@@ -31,7 +31,7 @@ target_include_directories(
 add_library(spsc_queue spsc_queue/include/spsc_queue/spsc_queue.hpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::spsc_queue ALIAS spsc_queue)
-# # Link to EPoll library
+# # Link to OS library
 target_link_libraries(spsc_queue PUBLIC os)
 # # Link to root project options
 target_link_libraries(spsc_queue PUBLIC project_options)
@@ -39,3 +39,15 @@ target_link_libraries(spsc_queue PUBLIC project_options)
 target_include_directories(
   spsc_queue
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/spsc_queue/include>)
+
+# Logger initialization library # Regitser library
+add_library(logger logger/logger.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::logger ALIAS logger)
+# # Link to spdlog (vendor)
+target_link_libraries(logger PUBLIC spdlog::spdlog)
+# # Link to root project options
+target_link_libraries(logger PUBLIC project_options)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  logger PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/logger/include>)
