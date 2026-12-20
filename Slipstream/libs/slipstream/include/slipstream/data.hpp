@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace Data {
 /**
  * Enumerated type to represent the type of the message
  */
@@ -222,3 +223,5 @@ struct ExecReport {
 	 */
 	ExecReportReason reason_code;
 };
+
+}; // namespace Data

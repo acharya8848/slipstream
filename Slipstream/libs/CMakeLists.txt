@@ -51,3 +51,26 @@ target_link_libraries(logger PUBLIC project_options)
 # # Expose the 'include' folder to linkers
 target_include_directories(
   logger PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/logger/include>)
+
+# Slipstream server
+
+# # Regitser library
+add_library(slipstream_server slipstream/slipstream.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::slipstream_server ALIAS slipstream_server)
+# # Link to OS library
+target_link_libraries(slipstream_server PUBLIC os)
+# # Link to spsc_queue library
+target_link_libraries(slipstream_server PUBLIC spsc_queue)
+# # Link to order_book library
+target_link_libraries(slipstream_server PUBLIC order_book)
+# # Link to spdlog (vendor)
+target_link_libraries(slipstream_server PUBLIC spdlog::spdlog)
+# # Link to logger
+target_link_libraries(slipstream_server PUBLIC logger)
+# # Link to root project options
+target_link_libraries(slipstream_server PUBLIC project_options)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  slipstream_server
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/slipstream/include>)
