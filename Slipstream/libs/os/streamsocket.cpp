@@ -110,6 +110,9 @@ StreamSocket &StreamSocket::operator=(StreamSocket &&other) {
 	return *this;
 }
 
+bool StreamSocket::operator<(const StreamSocket &other) const { return pImpl->socketfd() < other.pImpl->socketfd(); }
+bool StreamSocket::operator>(const StreamSocket &other) const { return pImpl->socketfd() > other.pImpl->socketfd(); }
+
 StreamSocket::~StreamSocket() {}
 
 bool StreamSocket::is_valid() const noexcept { return (pImpl->socketfd() != -1); }

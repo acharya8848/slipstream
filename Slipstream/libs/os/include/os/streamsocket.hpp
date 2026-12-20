@@ -36,6 +36,11 @@ class StreamSocket {
 	StreamSocket &operator=(StreamSocket &&);
 
 	/**
+	 * Coparison operators
+	 */
+	bool operator<(const StreamSocket &) const;
+	bool operator>(const StreamSocket &) const;
+	/**
 	 * Default destructor
 	 */
 	~StreamSocket();
