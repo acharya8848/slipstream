@@ -1,6 +1,10 @@
 #include <CLI/CLI.hpp>
 #include <cstdint>
+#include <format>
 #include <string>
+
+#include "slipstream/options.hpp"
+#include "slipstream/slipstream.hpp"
 
 #define SLIPSTREAM_VERSION "0.0.1a"
 
@@ -26,7 +30,7 @@ slipstream \
   --oe-host 127.0.0.1 --oe-port 14300 \
   --transport      tcp
 */
-// The symbol to benchmark
+// The symbol to trade and benchmark
 std::string symbol;
 // The maximum quantity a single trade can mobilize
 uint16_t max_quantity;
@@ -45,7 +49,7 @@ std::string oe_host;
 // Order entry listen port
 uint16_t oe_port_uint16;
 // Transport protocol to use
-std::string transport;
+SlipstreamOptions::Transport transport{SlipstreamOptions::Transport::TCP};
 
 /**
  * Add options the server is capable of handling
@@ -89,6 +93,8 @@ void construct_cli_parser(CLI::App *app) {
 		->ignore_case()
 		->check(CLI::Range(1025, 65535))
 		->required();
+	app->add_option("-t,--transport", transport, "the transport protocol to use")
+		->transform(CLI::CheckedTransformer(SlipstreamOptions::TransportMap, CLI::ignore_case));
 }
 
 }; // namespace
@@ -100,6 +106,21 @@ int main(int argc, char **argv) {
 
 	// Parse the provided arguments
 	CLI11_PARSE(app, argc, argv);
+
+	// Convert the input into proper formats
+	// Ports need to be strings
+	std::string md_port = std::format("{}", md_port_uint16);
+	std::string oe_port = std::format("{}", oe_port_uint16);
+	// Basis points to fixed point fraction
+	uint32_t band_bps_fixed = static_cast<uint32_t>(band_bps * 100);
+	// Participation cap to fixed point fraction
+	uint16_t participation_cap_fixed = static_cast<uint16_t>(participation_cap * 100);
+
+	// Construct slipstream and tell it to start up
+	SlipStream slipstream_server{
+		md_host, md_port, oe_host, oe_port, transport, symbol, max_quantity, participation_cap_fixed, vwap_window_ms, band_bps_fixed};
+
+	slipstream_server.run();
 
 	return 0;
 }
