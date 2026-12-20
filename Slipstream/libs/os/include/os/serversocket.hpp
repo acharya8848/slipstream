@@ -6,17 +6,33 @@
 
 #include "os/streamsocket.hpp"
 
+/**
+ * Use this as a singleton object across slipstream
+ */
 class ServerSocket {
   public:
 	/**
-	 * Default constructor
+	 * Retrieve the singleton instance
 	 */
-	ServerSocket();
+	static ServerSocket &getInstance() {
+		static ServerSocket obj;
+		return obj;
+	}
 
+  public:
 	/**
 	 * Default destructor
 	 */
 	~ServerSocket();
+
+	/**
+	 * Register a new server that listens for incoming connection requests
+	 * @param string the hostname to bind to
+	 * @param string the port to listen at for connections in
+	 * @param void(FileDescriptor&&) Callback to hit when a new client connects successfully
+	 * @returns true if a server listening on the given port was successfully spun up, false otherwise
+	 */
+	bool listen(std::string, std::string, std::function<void(StreamSocket &&)>);
 
 	/**
 	 * Register a new server that listens for incoming connection requests
@@ -39,6 +55,11 @@ class ServerSocket {
 	void stop();
 
   private:
+	/**
+	 * Default constructor
+	 */
+	ServerSocket();
+
 	// Hide OS interactions
 	struct ServerSocketPrivate;
 	std::unique_ptr<struct ServerSocketPrivate> pImpl;

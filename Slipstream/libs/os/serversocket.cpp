@@ -19,6 +19,7 @@ extern "C" {
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
 
+// Maximum number of connection requests the server sockets can service
 #define MAX_CONNECTION_QUEUE 8
 
 struct ServerSocket::ServerSocketPrivate {
@@ -110,6 +111,54 @@ struct ServerSocket::ServerSocketPrivate {
 	}
 
 	/**
+	 * Do the setup to perform the setup for listening on the given host and port
+	 */
+	bool listen(const char *host, const char *port, std::function<void(StreamSocket &&)> new_client_handler) {
+		struct addrinfo	 hints;
+		struct addrinfo *results, *result;
+
+		// Name resolution
+		hints.ai_family = AF_UNSPEC;	 /* Allow IPv4 or IPv6 */
+		hints.ai_socktype = SOCK_STREAM; /* TCP socket */
+		hints.ai_flags = AI_PASSIVE;	 /* For wildcard IP address */
+		hints.ai_protocol = 0;			 /* Any protocol */
+		hints.ai_canonname = NULL;
+		hints.ai_addr = NULL;
+		hints.ai_next = NULL;
+		int addrinfo_result;
+		if((addrinfo_result = getaddrinfo(host, port, &hints, &results)) != 0) {
+			throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
+		}
+		bool server_socket_creation_success{false};
+		for(result = results; result != NULL; result = result->ai_next) {
+			// Create a new reusable socket (blocking)
+			FileDescriptor server_socket{-1};
+			if(server_socket(socket(result->ai_family, result->ai_socktype, result->ai_protocol)) == -1) { continue; }
+			StreamSocket::set_reusable(server_socket);
+
+			// Attempt to bind socket to resolved address and port
+			if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) { continue; }
+
+			// Ready up to listen on the new socket
+			::listen(server_socket(), MAX_CONNECTION_QUEUE);
+
+			// Turn into a non-blocking socket
+			server_socket.set_nonblocking();
+
+			// Register the callback with the server
+			register_new_acept_handler(std::move(server_socket), new_client_handler);
+
+			// Mark successful setup
+			server_socket_creation_success = true;
+
+			break;
+		}
+		freeaddrinfo(results);
+
+		return server_socket_creation_success;
+	}
+
+	/**
 	 * Default destructor
 	 */
 	~ServerSocketPrivate() {
@@ -122,48 +171,11 @@ ServerSocket::ServerSocket() : pImpl{std::make_unique<ServerSocketPrivate>()} {}
 ServerSocket::~ServerSocket() {}
 
 bool ServerSocket::listen(std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
-	struct addrinfo	 hints;
-	struct addrinfo *results, *result;
+	return pImpl->listen(NULL, port.c_str(), new_client_handler);
+}
 
-	// Name resolution
-	hints.ai_family = AF_UNSPEC;	 /* Allow IPv4 or IPv6 */
-	hints.ai_socktype = SOCK_STREAM; /* TCP socket */
-	hints.ai_flags = AI_PASSIVE;	 /* For wildcard IP address */
-	hints.ai_protocol = 0;			 /* Any protocol */
-	hints.ai_canonname = NULL;
-	hints.ai_addr = NULL;
-	hints.ai_next = NULL;
-	int addrinfo_result;
-	if((addrinfo_result = getaddrinfo(NULL, port.c_str(), &hints, &results)) != 0) {
-		throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
-	}
-	bool server_socket_creation_success{false};
-	for(result = results; result != NULL; result = result->ai_next) {
-		// Create a new reusable socket (blocking)
-		FileDescriptor server_socket{-1};
-		if(server_socket(socket(result->ai_family, result->ai_socktype, result->ai_protocol)) == -1) { continue; }
-		StreamSocket::set_reusable(server_socket);
-
-		// Attempt to bind socket to resolved address and port
-		if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) { continue; }
-
-		// Ready up to listen on the new socket
-		::listen(server_socket(), MAX_CONNECTION_QUEUE);
-
-		// Turn into a non-blocking socket
-		server_socket.set_nonblocking();
-
-		// Register the callback with the server
-		pImpl->register_new_acept_handler(std::move(server_socket), new_client_handler);
-
-		// Mark successful setup
-		server_socket_creation_success = true;
-
-		break;
-	}
-	freeaddrinfo(results);
-
-	return server_socket_creation_success;
+bool ServerSocket::listen(std::string host, std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
+	return pImpl->listen(host.c_str(), port.c_str(), new_client_handler);
 }
 
 void ServerSocket::start_listening() { pImpl->start_listening(); }

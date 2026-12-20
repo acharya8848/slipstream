@@ -159,16 +159,15 @@ TEST(OSTest, SocketUnitReceive_MT) {
 TEST(OSTest, ClientServerConnectionTest) {
 	// Setup + Execute
 	// Server setup
-	ServerSocket server_socket;
 	StreamSocket server_client_stream_socket;
-	EXPECT_TRUE(server_socket.listen("3773", [&](StreamSocket &&client_stream_socket) {
+	EXPECT_TRUE(ServerSocket::getInstance().listen("3773", [&](StreamSocket &&client_stream_socket) {
 		// Move the socket into our local scope
 		server_client_stream_socket = std::move(client_stream_socket);
 	}));
-	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
 	StreamSocket stream_socket{"localhost", "3773"};
-	server_socket.stop();
+	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
 	// Validate
@@ -178,13 +177,13 @@ TEST(OSTest, ClientServerConnectionTest) {
 TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 	// Setup + Execute
 	// Server setup
-	ServerSocket server_socket;
 	StreamSocket server_client_stream_socket;
-	server_socket.listen("3774", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
-	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	ServerSocket::getInstance().listen("3774",
+									   [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
 	StreamSocket client_socket{"localhost", "3774"};
-	server_socket.stop();
+	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
 	struct Data {
@@ -214,13 +213,13 @@ TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	// Setup + Execute
 	// Server setup
-	ServerSocket server_socket;
 	StreamSocket server_client_stream_socket;
-	server_socket.listen("3775", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
-	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	ServerSocket::getInstance().listen("3775",
+									   [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
 	StreamSocket client_socket{"localhost", "3775"};
-	server_socket.stop();
+	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
 	struct Data {
@@ -272,16 +271,17 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 TEST(OSTest, MultiClientServerCommunicationTest_Interrupt) {
 	// Setup + Execute
 	// Server setup
-	ServerSocket server_socket;
 	StreamSocket server_client_stream_socket_3776;
 	StreamSocket server_client_stream_socket_3777;
-	server_socket.listen("3776", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3776 = std::move(client_stream_socket); });
-	server_socket.listen("3777", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3777 = std::move(client_stream_socket); });
-	std::thread server_accept_thread{[&]() { server_socket.start_listening(); }};
+	ServerSocket::getInstance().listen(
+		"3776", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3776 = std::move(client_stream_socket); });
+	ServerSocket::getInstance().listen(
+		"3777", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3777 = std::move(client_stream_socket); });
+	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
 	StreamSocket client_socket_3776{"localhost", "3776"};
 	StreamSocket client_socket_3777{"localhost", "3777"};
-	server_socket.stop();
+	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
 	struct Data {
