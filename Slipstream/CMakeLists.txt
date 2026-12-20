@@ -95,6 +95,8 @@ endif()
 # CLI11
 add_subdirectory(vendor/CLI11)
 set(CLI11_PRECOMPILED CACHE BOOL "ON" FORCE)
+# spdlog
+add_subdirectory(vendor/spdlog)
 
 # Mine
 add_subdirectory(libs)
