@@ -5,12 +5,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "data/data.hpp"
 #include "os/signal.hpp"
-
-/**
- * Simple enumerator for two states
- */
-enum class Light { Red = true, Green = false };
 
 /**
  * A generic lock free single-produer single-consumer queue
@@ -23,7 +19,12 @@ class SPSCQueue {
 	/**
 	 * Number of bytes an object needs to fit in to qualify for small-object-optimization
 	 */
-	static const size_t SMALL_OBJECT_MAX_SIZE = 16;
+	static const size_t SMALL_OBJECT_MAX_SIZE = 128;
+
+	/**
+	 * Optional data type signal
+	 */
+	uint8_t data_type{0};
 
   public:
 	/**
@@ -59,10 +60,9 @@ class SPSCQueue {
 	}
 
 	/**
-	 * Insert the element into the queue
-	 * @param element The element to append to the end of the queue
+	 * Block until we're ready
 	 */
-	void append(E element) {
+	inline void wait_write_ready() {
 		if((read_head == write_head) && !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
 			// Block until data can be inserted
 			write_waiting = true;
@@ -70,13 +70,40 @@ class SPSCQueue {
 			read_to_write_signal.wait_ready(timeout);
 			write_waiting = false;
 		}
+	}
+
+	/**
+	 * Insert the element into the queue
+	 * @param element The element to append to the end of the queue
+	 */
+	void append(E element) {
+		wait_write_ready();
 
 		// Insert the element at the current write head and move it forward
 		circular_buffer[write_head] = element;
 		write_head = (write_head + 1) % N;
-		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? Light::Green : Light::Red; }
+		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
 
 		// Singal data availability
+		if(read_waiting) { write_to_read_signal.send_ready(); }
+	}
+
+	/**
+	 * Raw access to the current queue position
+	 */
+	std::byte *raw_write_location() const { return reinterpret_cast<std::byte *>(circular_buffer.data() + (write_head * sizeof(E))); }
+
+	/**
+	 * Move write head by one step
+	 */
+	void push_write_forward() {
+		wait_write_ready();
+
+		// Push write head forward
+		write_head = (write_head + 1) % N;
+		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
+
+		// Signal availability
 		if(read_waiting) { write_to_read_signal.send_ready(); }
 	}
 
@@ -105,7 +132,7 @@ class SPSCQueue {
 	void pop() {
 		// Push the read head forward
 		read_head = (read_head + 1) % N;
-		if(read_head == 0) { read_light = static_cast<bool>(read_light) ? Light::Green : Light::Red; }
+		if(read_head == 0) { read_light = static_cast<bool>(read_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
 
 		// If the write is waiting, signal it to go ahead
 		if(write_waiting) { read_to_write_signal.send_ready(); }
@@ -136,7 +163,7 @@ class SPSCQueue {
 	/**
 	 * Read light switch
 	 */
-	Light read_light{Light::Red};
+	SlipStreamData::Light read_light{SlipStreamData::Light::Red};
 
 	/**
 	 * If a read is waiting for data to come in, this will be set
@@ -151,7 +178,7 @@ class SPSCQueue {
 	/**
 	 * Write light switch
 	 */
-	Light write_light{Light::Green};
+	SlipStreamData::Light write_light{SlipStreamData::Light::Green};
 
 	/**
 	 * If the write is waiting for a spot to write things to, this will be set
