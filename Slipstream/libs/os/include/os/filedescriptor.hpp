@@ -7,7 +7,7 @@ class FileDescriptor {
 	/**
 	 * Constructor
 	 */
-	FileDescriptor(int);
+	explicit FileDescriptor(int);
 
 	/**
 	 * Move constructor

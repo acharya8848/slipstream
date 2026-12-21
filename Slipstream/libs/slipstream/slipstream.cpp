@@ -30,8 +30,8 @@ struct SlipStream::SlipStreamPrivate {
 	spdlog::logger logger;
 
 	// Storage
-	std::shared_ptr<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>> order_entry_client_data_queue{nullptr};
-	std::shared_ptr<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>> market_data_client_data_queue{nullptr};
+	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *order_entry_client_data_queue_ref{nullptr};
+	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *market_data_client_data_queue_ref{nullptr};
 
 	// Default constructor
 	SlipStreamPrivate(std::string				   _md_host,
@@ -59,27 +59,30 @@ struct SlipStream::SlipStreamPrivate {
 		// Tell the logger to log everything
 		logger.set_level(spdlog::level::trace);
 
-		// Set up the client handlers
+		// Set up the new client handlers
 		// Order Entry client setup
 		ServerSocket::getInstance().listen(oe_host, oe_port, [this](StreamSocket &&new_client) {
 			// If we're already connected, refuse the connection
-			if(this->order_entry_client_data_queue != nullptr) {
+			if(this->order_entry_client_data_queue_ref != nullptr) {
 				this->logger.warn("order entry client already connected; refusing new attempt;");
 				return;
 			}
 
-			this->logger.debug("moved incoming socket to local storage");
-			if(!this->order_entry_client.is_valid()) {
-				this->logger.warn("incoming order entry client is invalid");
-			} else {
-				this->logger.info("new order entry client connected");
+			this->order_entry_client_data_queue_ref = ConnMan::getInstance().register_client(std::move(new_client));
+			this->logger.debug("handed new order entry client connection to connman");
+		});
+		// Market Data client setup
+		ServerSocket::getInstance().listen(md_host, md_port, [this](StreamSocket &&new_client) {
+			// Only a single market data client for the time being
+			if(this->market_data_client_data_queue_ref != nullptr) {
+				this->logger.warn("market data client already connected; refusing new attempt;");
+				return;
 			}
 
-			ConnMan::getInstance().register_handler(this->order_entry_client,;
+			this->market_data_client_data_queue_ref = ConnMan::getInstance().register_client(std::move(new_client));
+			this->logger.debug("handed new market data client connection to connman");
 		});
 	}
-
-	void recv_new_order_entry_trade_msg(SlipStreamData::Trade message) {}
 
 	// Run loop
 	void run() {
@@ -88,7 +91,7 @@ struct SlipStream::SlipStreamPrivate {
 		logger.debug("MarketData Port:\t'{}'", md_port);
 		logger.debug("OrderEntry Host:\t'{}'", oe_host);
 		logger.debug("OrderEntry Port:\t'{}'", oe_port);
-		logger.debug("Transport:\t\t'{}'", (transport == SlipstreamOptions::Transport::TCP ? "TCP" : "UDP"));
+		logger.debug("Transport:\t\t'{}'", (transport == SlipStreamOptions::Transport::TCP ? "TCP" : "UDP"));
 		logger.debug("symbol:\t\t\t'{}'", symbol);
 		logger.debug("MaxQuantity:\t\t'{}'", max_quantity);
 		logger.debug("ParticipationCap:\t'{}'", participation_cap);

@@ -110,11 +110,6 @@ StreamSocket &StreamSocket::operator=(StreamSocket &&other) {
 	return *this;
 }
 
-void StreamSocket::link(const StreamSocket &other) const {
-	other.pImpl->epoll.track_io_edge_triggered(this->pImpl->socketfd);
-	this->pImpl->epoll.track_io_edge_triggered(other.pImpl->socketfd);
-}
-
 bool StreamSocket::operator<(const StreamSocket &other) const { return pImpl->socketfd() < other.pImpl->socketfd(); }
 bool StreamSocket::operator>(const StreamSocket &other) const { return pImpl->socketfd() > other.pImpl->socketfd(); }
 
@@ -122,7 +117,7 @@ StreamSocket::~StreamSocket() {}
 
 bool StreamSocket::is_valid() const noexcept { return (pImpl->socketfd() != -1); }
 
-EPoll &StreamSocket::get_epoll() const { return pImpl->epoll; }
+const FileDescriptor &StreamSocket::get_fd() const { return pImpl->socketfd; }
 
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
 

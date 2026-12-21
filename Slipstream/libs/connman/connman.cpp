@@ -9,6 +9,7 @@
 #include "connman/connman.hpp"
 #include "data/data.hpp"
 #include "options/options.hpp"
+#include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 #include "os/streamsocket.hpp"
 #include "spsc_queue/spsc_queue.hpp"
@@ -16,7 +17,8 @@
 /**
  * Forward declarations (Data)
  */
-struct StreamSocketControlBlock {
+struct ClientControlBlock {
+	StreamSocket				client;
 	size_t						storage_space_location;
 	size_t						read_bytes_counter;
 	SlipStreamData::MessageType incoming_message_type;
@@ -29,18 +31,23 @@ struct StreamSocketControlBlock {
  * Private implementation
  */
 struct ConnMan::ConnManPrivate {
-	std::map<StreamSocket, StreamSocketControlBlock> socket_to_storage_space_map;
-	std::atomic<size_t>								 connections_count{0};
+	std::map<int, ClientControlBlock> raw_socket_to_control_block;
+	EPoll							  epoll{};
+	std::atomic<size_t>				  connections_count{0};
 
-	bool read_data(const StreamSocket &streamsocket, StreamSocketControlBlock &streamsocket_control_block, std::byte *data, size_t BytesToFill) {
+	bool read_data(const StreamSocket &streamsocket, ClientControlBlock &streamsocket_control_block, std::byte *data, size_t BytesToFill) {
+		// Read remaining bytes
 		int64_t read_bytes_in_turn{0};
-		if((read_bytes_in_turn = streamsocket.recv(data, streamsocket_control_block.read_bytes_counter)) != -1) {
+		if((read_bytes_in_turn = streamsocket.recv((data + streamsocket_control_block.read_bytes_counter),
+												   (BytesToFill - streamsocket_control_block.read_bytes_counter))) < 0) {
 			streamsocket_control_block.error = true;
 			return false;
 		}
 
+		// Increment read bytes count
 		streamsocket_control_block.read_bytes_counter += static_cast<size_t>(read_bytes_in_turn);
 
+		// If we've read the full packet, return true
 		if(streamsocket_control_block.read_bytes_counter >= BytesToFill) { return true; }
 		return false;
 	}
@@ -53,50 +60,66 @@ ConnMan::ConnMan() : pImpl{std::make_unique<ConnMan::ConnManPrivate>()} {}
 ConnMan::~ConnMan() {}
 
 SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *ConnMan::register_client(StreamSocket &&client) {
+	// Compute where the storage for the new client is at
 	size_t new_connection_count = (++pImpl->connections_count);
-	pImpl->socket_to_storage_space_map[client] = StreamSocketControlBlock{.storage_space_location = (new_connection_count - 1),
-																		  .read_bytes_counter = 0,
-																		  .incoming_message_type = SlipStreamData::MessageType::None,
-																		  .incoming_message_size = 0,
-																		  .light = SlipStreamData::Light::Green,
-																		  .error = false};
+
+	// Track the new client with epoll
+	pImpl->epoll.track_io_edge_triggered(client.get_fd());
+
+	// Register incoming client with a control block of its own
+	int raw_client_socket = client.get_fd()();
+	pImpl->raw_socket_to_control_block[raw_client_socket] = ClientControlBlock{.client = std::move(client),
+																			   .storage_space_location = (new_connection_count - 1),
+																			   .read_bytes_counter = 0,
+																			   .incoming_message_type = SlipStreamData::MessageType::None,
+																			   .incoming_message_size = 0,
+																			   .light = SlipStreamData::Light::Green,
+																			   .error = false};
 
 	return &client_data[new_connection_count - 1];
 }
 
 size_t ConnMan::get_connections_count() const { return pImpl->connections_count; }
 
-void ConnMan::work() {
-	// Storage
-	std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> ready_sockets{{{-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}}};
+void ConnMan::start_io_thread() {
+	// Ready clients epoll storage
+	std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> ready_raw_fds{{FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1},
+																					FileDescriptor{-1}}};
 
-	// If nothing to do, wait for something
 	while(true) {
+		// If nothing to do, wait for something
 		if(pImpl->connections_count == 0) {
+			// Might cause the CPU to just sit and burn if yield doesn't do anything
 			std::this_thread::yield();
 			continue;
 		}
-
-		// The very first socket for reference
-		auto &first_streamsocket = pImpl->socket_to_storage_space_map.begin()->first;
 
 		// Wait for events
-		int ready_count = first_streamsocket.get_epoll().wait_many(1, ready_sockets);
-		if(ready_count == 0) {
+		int ready_count = pImpl->epoll.wait_many(1, ready_raw_fds);
+		if(ready_count <= 0) {
 			std::this_thread::yield();
 			continue;
 		}
 
-		// Loop over
-		for(auto &socket_dataptr_pair : pImpl->socket_to_storage_space_map) {
-			auto &streamsocket = socket_dataptr_pair.first;
-			auto &socket_control_block = socket_dataptr_pair.second;
+		// Loop over ready clients
+		for(size_t ready_index = 0; ready_index < static_cast<size_t>(ready_count); ready_index++) {
+			auto socket_control_block_itr = pImpl->raw_socket_to_control_block.find(ready_raw_fds.at(ready_index)());
+			if(socket_control_block_itr == pImpl->raw_socket_to_control_block.end()) { continue; }
+
+			auto &socket_control_block = socket_control_block_itr->second;
+			auto &streamsocket = socket_control_block_itr->second.client;
 
 			// Data storage for this client
 			auto &client_header = client_message_headers.at(socket_control_block.storage_space_location);
 			auto &client_storage = client_data.at(socket_control_block.storage_space_location);
-
-			first_streamsocket.link(streamsocket);
 
 			if(socket_control_block.light == SlipStreamData::Light::Green) {
 				// Header

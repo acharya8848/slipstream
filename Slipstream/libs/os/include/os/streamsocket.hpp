@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <memory>
 
-#include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 
 class StreamSocket {
@@ -37,11 +36,6 @@ class StreamSocket {
 	StreamSocket &operator=(StreamSocket &&);
 
 	/**
-	 * Link this socket with that other one for epoll
-	 */
-	void link(const StreamSocket &) const;
-
-	/**
 	 * Coparison operators
 	 */
 	bool operator<(const StreamSocket &) const;
@@ -57,9 +51,9 @@ class StreamSocket {
 	bool is_valid() const noexcept;
 
 	/**
-	 * Retrieve the internal epoll instance
+	 * Retrieve the socket file descriptor
 	 */
-	EPoll &get_epoll() const;
+	const FileDescriptor &get_fd() const;
 
 	/**
 	 * Block execution until something happens on the underlying socket

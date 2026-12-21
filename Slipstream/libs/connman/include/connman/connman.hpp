@@ -25,9 +25,9 @@ class ConnMan {
 	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *register_client(StreamSocket &&);
 
 	/**
-	 * Start monitoring the registered clients
+	 * Start the IO work
 	 */
-	void work();
+	void start_io_thread();
 
 	/**
 	 * Total number of connections being handled by connman
