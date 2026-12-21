@@ -34,6 +34,7 @@ struct ConnMan::ConnManPrivate {
 	std::map<int, ClientControlBlock> raw_socket_to_control_block;
 	EPoll							  epoll{};
 	std::atomic<size_t>				  connections_count{0};
+	bool							  stop{false};
 
 	bool read_data(const StreamSocket &streamsocket, ClientControlBlock &streamsocket_control_block, std::byte *data, size_t BytesToFill) {
 		// Read remaining bytes
@@ -94,7 +95,7 @@ void ConnMan::start_io_thread() {
 																					FileDescriptor{-1},
 																					FileDescriptor{-1}}};
 
-	while(true) {
+	while(pImpl->stop) {
 		// If nothing to do, wait for something
 		if(pImpl->connections_count == 0) {
 			// Might cause the CPU to just sit and burn if yield doesn't do anything

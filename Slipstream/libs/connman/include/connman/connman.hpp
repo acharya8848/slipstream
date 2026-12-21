@@ -30,6 +30,11 @@ class ConnMan {
 	void start_io_thread();
 
 	/**
+	 * Signal the IO thread to stop
+	 */
+	void stop_io_thread();
+
+	/**
 	 * Total number of connections being handled by connman
 	 */
 	size_t get_connections_count() const;

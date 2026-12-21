@@ -3,7 +3,7 @@
 #include <format>
 #include <string>
 
-#include "slipstream/options.hpp"
+#include "options/options.hpp"
 #include "slipstream/slipstream.hpp"
 
 #define SLIPSTREAM_VERSION "0.0.1a"
@@ -49,7 +49,7 @@ std::string oe_host{""};
 // Order entry listen port
 uint16_t oe_port_uint16;
 // Transport protocol to use
-SlipstreamOptions::Transport transport{SlipstreamOptions::Transport::TCP};
+SlipStreamOptions::Transport transport{SlipStreamOptions::Transport::TCP};
 
 /**
  * Add options the server is capable of handling
@@ -94,7 +94,7 @@ void construct_cli_parser(CLI::App *app) {
 		->check(CLI::Range(1025, 65535))
 		->required();
 	app->add_option("-t,--transport", transport, "the transport protocol to use")
-		->transform(CLI::CheckedTransformer(SlipstreamOptions::TransportMap, CLI::ignore_case));
+		->transform(CLI::CheckedTransformer(SlipStreamOptions::TransportMap, CLI::ignore_case));
 }
 
 }; // namespace

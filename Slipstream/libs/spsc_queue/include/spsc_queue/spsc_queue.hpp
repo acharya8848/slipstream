@@ -91,7 +91,11 @@ class SPSCQueue {
 	/**
 	 * Raw access to the current queue position
 	 */
-	std::byte *raw_write_location() const { return reinterpret_cast<std::byte *>(circular_buffer.data() + (write_head * sizeof(E))); }
+	std::byte *raw_write_location() const {
+		E *element_ptr = const_cast<E *>(circular_buffer.data() + write_head);
+
+		return reinterpret_cast<std::byte *>(element_ptr);
+	}
 
 	/**
 	 * Move write head by one step

@@ -45,7 +45,7 @@ struct StreamSocket::StreamSocketPrivate {
 };
 
 StreamSocket::StreamSocket() {
-	FileDescriptor fd = {-1};
+	FileDescriptor fd = FileDescriptor{-1};
 	pImpl = std::make_unique<StreamSocketPrivate>(fd);
 }
 StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::StreamSocketPrivate>(socketfd)} {}

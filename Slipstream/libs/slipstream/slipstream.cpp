@@ -1,6 +1,8 @@
 #include <memory>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
+#include <sstream>
+#include <thread>
 
 #include "connman/connman.hpp"
 #include "data/data.hpp"
@@ -97,6 +99,14 @@ struct SlipStream::SlipStreamPrivate {
 		logger.debug("ParticipationCap:\t'{}'", participation_cap);
 		logger.debug("Averaging Window:\t'{}ms'", vwap_window_ms);
 		logger.debug("BandBasis:\t\t'{}'", band_bps);
+
+		// Spin up connman IO thread
+		std::thread connman_io{[this]() {
+			std::ostringstream thread_id;
+			thread_id << std::this_thread::get_id();
+			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
+			ConnMan::getInstance().start_io_thread();
+		}};
 
 		logger.critical("Not Implemented yet!!");
 	}
