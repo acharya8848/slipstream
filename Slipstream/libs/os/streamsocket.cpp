@@ -110,6 +110,11 @@ StreamSocket &StreamSocket::operator=(StreamSocket &&other) {
 	return *this;
 }
 
+void StreamSocket::link(const StreamSocket &other) const {
+	other.pImpl->epoll.track_io_edge_triggered(this->pImpl->socketfd);
+	this->pImpl->epoll.track_io_edge_triggered(other.pImpl->socketfd);
+}
+
 bool StreamSocket::operator<(const StreamSocket &other) const { return pImpl->socketfd() < other.pImpl->socketfd(); }
 bool StreamSocket::operator>(const StreamSocket &other) const { return pImpl->socketfd() > other.pImpl->socketfd(); }
 
@@ -117,11 +122,13 @@ StreamSocket::~StreamSocket() {}
 
 bool StreamSocket::is_valid() const noexcept { return (pImpl->socketfd() != -1); }
 
+EPoll &StreamSocket::get_epoll() const { return pImpl->epoll; }
+
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
 
-int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
+int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
 
-bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) {
+bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) const {
 	do {
 		// Read
 		int64_t read_this_turn = read(pImpl->socketfd(), here, remaining_bytes);
@@ -141,9 +148,9 @@ bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) {
 	return (remaining_bytes <= 0);
 }
 
-int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
+int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) const { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
 
-bool StreamSocket::send_one(const std::byte *buffer, uint64_t remaining_bytes) {
+bool StreamSocket::send_one(const std::byte *buffer, uint64_t remaining_bytes) const {
 	do {
 		// Write
 		int64_t written_this_turn{0};

@@ -41,6 +41,9 @@ FileDescriptor &FileDescriptor::operator=(FileDescriptor &&other) {
 }
 FileDescriptor::~FileDescriptor() {}
 
+bool FileDescriptor::operator<(const FileDescriptor &other) const { return pImpl->_fd < other.pImpl->_fd; }
+bool FileDescriptor::operator>(const FileDescriptor &other) const { return pImpl->_fd > other.pImpl->_fd; }
+
 int FileDescriptor::operator()() const { return pImpl->_fd; }
 
 int FileDescriptor::operator()(int new_fd) {

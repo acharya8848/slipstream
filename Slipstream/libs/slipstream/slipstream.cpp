@@ -1,19 +1,119 @@
+#include <memory>
+#include <spdlog/common.h>
+#include <spdlog/logger.h>
 
+#include "connman/connman.hpp"
+#include "data/data.hpp"
+#include "logger/logger.hpp"
+#include "options/options.hpp"
+#include "os/serversocket.hpp"
+#include "os/streamsocket.hpp"
 #include "slipstream/slipstream.hpp"
-#include "slipstream/options.hpp"
+#include "spsc_queue/spsc_queue.hpp"
 
-void SlipStream::run() {
-	// Given input echo for debugging
-	logger.debug("MarketData Host:\t'{}'", md_host);
-	logger.debug("MarketData Port:\t'{}'", md_port);
-	logger.debug("OrderEntry Host:\t'{}'", oe_host);
-	logger.debug("OrderEntry Port:\t'{}'", oe_port);
-	logger.debug("Transport:\t\t'{}'", (transport == SlipstreamOptions::Transport::TCP ? "TCP" : "UDP"));
-	logger.debug("symbol:\t\t\t'{}'", symbol);
-	logger.debug("MaxQuantity:\t\t'{}'", max_quantity);
-	logger.debug("ParticipationCap:\t'{}'", participation_cap);
-	logger.debug("Averaging Window:\t'{}ms'", vwap_window_ms);
-	logger.debug("BandBasis:\t\t'{}'", band_bps);
+#define SLIPSTREAM_SERVER_NAME "slipstream_server"
 
-	logger.critical("Not Implemented yet!!");
-}
+struct SlipStream::SlipStreamPrivate {
+	// Storage
+	std::string					 md_host;
+	std::string					 md_port;
+	std::string					 oe_host;
+	std::string					 oe_port;
+	SlipStreamOptions::Transport transport;
+	std::string					 symbol;
+	uint16_t					 max_quantity;
+	uint16_t					 participation_cap;
+	uint16_t					 vwap_window_ms;
+	uint32_t					 band_bps;
+
+	// Logger
+	spdlog::logger logger;
+
+	// Storage
+	std::shared_ptr<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>> order_entry_client_data_queue{nullptr};
+	std::shared_ptr<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>> market_data_client_data_queue{nullptr};
+
+	// Default constructor
+	SlipStreamPrivate(std::string				   _md_host,
+					  std::string				   _md_port,
+					  std::string				   _oe_host,
+					  std::string				   _oe_port,
+					  SlipStreamOptions::Transport _transport,
+					  std::string				   _symbol,
+					  uint16_t					   _max_quantity,
+					  uint16_t					   _participation_cap,
+					  uint16_t					   _vwap_window_ms,
+					  uint32_t					   _band_bps) :
+		md_host{_md_host},
+		md_port{_md_port},
+		oe_host{_oe_host},
+		oe_port{_oe_port},
+		transport{_transport},
+		symbol{_symbol},
+		max_quantity{_max_quantity},
+		participation_cap{_participation_cap},
+		vwap_window_ms{_vwap_window_ms},
+		band_bps{_band_bps},
+		logger{SlipStreamLogger::Logger::getInstance().new_logger(SLIPSTREAM_SERVER_NAME)} {
+
+		// Tell the logger to log everything
+		logger.set_level(spdlog::level::trace);
+
+		// Set up the client handlers
+		// Order Entry client setup
+		ServerSocket::getInstance().listen(oe_host, oe_port, [this](StreamSocket &&new_client) {
+			// If we're already connected, refuse the connection
+			if(this->order_entry_client_data_queue != nullptr) {
+				this->logger.warn("order entry client already connected; refusing new attempt;");
+				return;
+			}
+
+			this->logger.debug("moved incoming socket to local storage");
+			if(!this->order_entry_client.is_valid()) {
+				this->logger.warn("incoming order entry client is invalid");
+			} else {
+				this->logger.info("new order entry client connected");
+			}
+
+			ConnMan::getInstance().register_handler(this->order_entry_client,;
+		});
+	}
+
+	void recv_new_order_entry_trade_msg(SlipStreamData::Trade message) {}
+
+	// Run loop
+	void run() {
+		// Given input echo for debugging
+		logger.debug("MarketData Host:\t'{}'", md_host);
+		logger.debug("MarketData Port:\t'{}'", md_port);
+		logger.debug("OrderEntry Host:\t'{}'", oe_host);
+		logger.debug("OrderEntry Port:\t'{}'", oe_port);
+		logger.debug("Transport:\t\t'{}'", (transport == SlipstreamOptions::Transport::TCP ? "TCP" : "UDP"));
+		logger.debug("symbol:\t\t\t'{}'", symbol);
+		logger.debug("MaxQuantity:\t\t'{}'", max_quantity);
+		logger.debug("ParticipationCap:\t'{}'", participation_cap);
+		logger.debug("Averaging Window:\t'{}ms'", vwap_window_ms);
+		logger.debug("BandBasis:\t\t'{}'", band_bps);
+
+		logger.critical("Not Implemented yet!!");
+	}
+
+	~SlipStreamPrivate() {}
+};
+
+SlipStream::SlipStream(std::string					_md_host,
+					   std::string					_md_port,
+					   std::string					_oe_host,
+					   std::string					_oe_port,
+					   SlipStreamOptions::Transport _transport,
+					   std::string					_symbol,
+					   uint16_t						_max_quantity,
+					   uint16_t						_participation_cap,
+					   uint16_t						_vwap_window_ms,
+					   uint32_t						_band_bps) :
+	pImpl{std::make_unique<SlipStreamPrivate>(
+		_md_host, _md_port, _oe_host, _oe_port, _transport, _symbol, _max_quantity, _participation_cap, _vwap_window_ms, _band_bps)} {}
+
+SlipStream::~SlipStream() {}
+
+void SlipStream::run() { pImpl->run(); }

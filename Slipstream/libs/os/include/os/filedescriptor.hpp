@@ -25,6 +25,11 @@ class FileDescriptor {
 	~FileDescriptor();
 
 	/**
+	 * Coparison operators
+	 */
+	bool operator<(const FileDescriptor &) const;
+	bool operator>(const FileDescriptor &) const;
+	/**
 	 * Retrieve the integer file descriptor
 	 */
 	int operator()() const;

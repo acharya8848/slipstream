@@ -4,6 +4,8 @@
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 
+namespace SlipStreamLogger {
+
 class Logger {
   public:
 	/**
@@ -37,3 +39,4 @@ class Logger {
 	struct LoggerPrivate;
 	std::unique_ptr<LoggerPrivate> pImpl;
 };
+}; // namespace SlipStreamLogger

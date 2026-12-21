@@ -8,6 +8,8 @@
 
 #include "logger/logger.hpp"
 
+namespace SlipStreamLogger {
+
 struct Logger::LoggerPrivate {
 	/**
 	 * List of all sinks
@@ -35,3 +37,5 @@ spdlog::logger Logger::new_logger(std::string logger_name) { return spdlog::logg
 
 Logger::Logger() : pImpl{std::make_unique<LoggerPrivate>()} {}
 Logger::~Logger() {}
+
+}; // namespace SlipStreamLogger

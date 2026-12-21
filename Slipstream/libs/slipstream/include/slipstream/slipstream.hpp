@@ -1,13 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
 #include <string>
 
-#include "logger/logger.hpp"
-
-#include "options.hpp"
+#include "options/options.hpp"
 
 class SlipStream {
   public:
@@ -28,25 +27,17 @@ class SlipStream {
 			   std::string					_md_port,
 			   std::string					_oe_host,
 			   std::string					_oe_port,
-			   SlipstreamOptions::Transport _transport,
+			   SlipStreamOptions::Transport _transport,
 			   std::string					_symbol,
 			   uint16_t						_max_quantity,
 			   uint16_t						_participation_cap,
 			   uint16_t						_vwap_window_ms,
-			   uint32_t						_band_bps) :
-		md_host{_md_host},
-		md_port{_md_port},
-		oe_host{_oe_host},
-		oe_port{_oe_port},
-		transport{_transport},
-		symbol{_symbol},
-		max_quantity{_max_quantity},
-		participation_cap{_participation_cap},
-		vwap_window_ms{_vwap_window_ms},
-		band_bps{_band_bps},
-		logger{Logger::getInstance().new_logger("slipstream_server")} {
-		logger.set_level(spdlog::level::trace);
-	}
+			   uint32_t						_band_bps);
+
+	/**
+	 * Default destructor
+	 */
+	~SlipStream();
 
 	/**
 	 * Start the server
@@ -54,18 +45,6 @@ class SlipStream {
 	void run();
 
   private:
-	// Storage for privates
-	std::string					 md_host;
-	std::string					 md_port;
-	std::string					 oe_host;
-	std::string					 oe_port;
-	SlipstreamOptions::Transport transport;
-	std::string					 symbol;
-	uint16_t					 max_quantity;
-	uint16_t					 participation_cap;
-	uint16_t					 vwap_window_ms;
-	uint32_t					 band_bps;
-
-	// Logger
-	spdlog::logger logger;
+	struct SlipStreamPrivate;
+	std::unique_ptr<SlipStreamPrivate> pImpl;
 };
