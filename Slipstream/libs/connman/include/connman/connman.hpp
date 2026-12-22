@@ -54,12 +54,10 @@ class ConnMan {
 	/**
 	 * Transparent storage for clients
 	 */
-	std::array<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>, SlipStreamOptions::ConnManMaxClients> client_data;
-
-	/**
-	 * Transparent storage for message headers
-	 */
-	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients> client_message_headers;
+	std::array<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>, SlipStreamOptions::ConnManMaxClients> client_read_data;
+	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients> client_read_headers;
+	std::array<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>, SlipStreamOptions::ConnManMaxClients> client_write_data;
+	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients> client_write_headers;
 
   private:
 	// Hide private implementation details
