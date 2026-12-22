@@ -2,8 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <type_traits>
-#include <vector>
 
 #include "data/data.hpp"
 #include "os/signal.hpp"
@@ -17,11 +15,6 @@ template <typename E, std::size_t N>
 class SPSCQueue {
   public:
 	/**
-	 * Number of bytes an object needs to fit in to qualify for small-object-optimization
-	 */
-	static const size_t SMALL_OBJECT_MAX_SIZE = 128;
-
-	/**
 	 * Optional data type signal
 	 */
 	uint8_t data_type{0};
@@ -30,7 +23,7 @@ class SPSCQueue {
 	/**
 	 * Default constructor that determines the small object optimization
 	 */
-	SPSCQueue() : circular_buffer(create_storage()) {}
+	SPSCQueue() {}
 
 	/**
 	 * Copy assignment operator overload
@@ -92,7 +85,8 @@ class SPSCQueue {
 	 * Raw access to the current queue position
 	 */
 	std::byte *raw_write_location() const {
-		E *element_ptr = const_cast<E *>(circular_buffer.data() + write_head);
+		// const_cast to work around the const-ness of the function
+		E *element_ptr = const_cast<E *>(&circular_buffer[write_head]);
 
 		return reinterpret_cast<std::byte *>(element_ptr);
 	}
@@ -152,12 +146,7 @@ class SPSCQueue {
 	/**
 	 * Private array to be used as a circular buffer
 	 */
-	using ArrayOrVector = std::conditional_t<(sizeof(E) <= SMALL_OBJECT_MAX_SIZE), std::array<E, N>, std::vector<E>>;
-	static ArrayOrVector create_storage() {
-		if constexpr(sizeof(E) <= SMALL_OBJECT_MAX_SIZE) return {};
-		else return ArrayOrVector(N);
-	}
-	ArrayOrVector circular_buffer;
+	std::array<E, N> circular_buffer;
 
 	/**
 	 * Position of the read head on the circular buffer
