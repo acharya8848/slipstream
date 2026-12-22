@@ -121,7 +121,28 @@ const FileDescriptor &StreamSocket::get_fd() const { return pImpl->socketfd; }
 
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
 
-int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const { return read(pImpl->socketfd(), buffer, max_bytes_to_read); }
+int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const {
+	int64_t total_bytes_read{0}, bytes_read{0};
+	size_t	remaining_bytes{max_bytes_to_read};
+	while((bytes_read = read(pImpl->socketfd(), buffer + total_bytes_read, (max_bytes_to_read - static_cast<size_t>(total_bytes_read)))) > 0) {
+		total_bytes_read += bytes_read;
+		remaining_bytes -= static_cast<size_t>(bytes_read);
+
+		if(remaining_bytes == 0) {
+			// Buffer full
+			return total_bytes_read;
+		}
+	}
+
+	// Client disconnect detection
+	if(bytes_read == 0) { return 0; }
+
+	// Nonblocking errors
+	if((bytes_read == -1) && ((errno == EAGAIN) || (errno == EWOULDBLOCK))) { return total_bytes_read; }
+
+	// Any other errors
+	return -1;
+}
 
 bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) const {
 	do {
@@ -143,7 +164,25 @@ bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) const {
 	return (remaining_bytes <= 0);
 }
 
-int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) const { return write(pImpl->socketfd(), buffer, max_bytes_to_send); }
+int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) const {
+	int64_t total_bytes_sent{0}, bytes_sent{0};
+	size_t	remaining_bytes{max_bytes_to_send};
+	while((bytes_sent = write(pImpl->socketfd(), buffer + total_bytes_sent, remaining_bytes)) > 0) {
+		total_bytes_sent += bytes_sent;
+		remaining_bytes -= static_cast<size_t>(bytes_sent);
+
+		if(remaining_bytes == 0) {
+			// Buffer exhausted
+			return total_bytes_sent;
+		}
+	}
+
+	// Non-blocking errors
+	if((bytes_sent == -1) && ((errno == EAGAIN) || (errno == EWOULDBLOCK))) { return total_bytes_sent; }
+
+	// Error (client probably disconnected
+	return -1;
+}
 
 bool StreamSocket::send_one(const std::byte *buffer, uint64_t remaining_bytes) const {
 	do {

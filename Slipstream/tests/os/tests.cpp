@@ -91,7 +91,7 @@ TEST(OSTest, EPollUnTracking) {
 	EXPECT_FALSE(ready);
 }
 
-TEST(OSTest, SocketRawReceive) {
+TEST(OSTest, SocketRawReceive_NoInterrupt) {
 	// Setup
 	Pipe					 pipe;
 	FileDescriptor			 pipe_read_fd{pipe.get_read_fd()()};
@@ -100,12 +100,106 @@ TEST(OSTest, SocketRawReceive) {
 
 	// Execute
 	while(pipe.push("\x1", 1) != 1) {}
-	socket.recv(bytes.data(), 1);
+	while(socket.recv(bytes.data(), 1) != 1) {}
 
 	// Validate
 	EXPECT_EQ(bytes.at(0), std::byte(1));
 }
 
+TEST(OSTest, SocketRawReceive_Interrupt) {
+	// Setup
+	Pipe					  pipe;
+	FileDescriptor			  pipe_read_fd{pipe.get_read_fd()()};
+	StreamSocket			  socket(pipe_read_fd);
+	std::array<std::byte, 64> bytes;
+
+	// Execute
+	// Start writing
+	bool		write_started{false};
+	std::thread write_thread{[&]() {
+		write_started = true;
+		for(int i = 0; i < 16; i++) {
+			while(pipe.push("\x1", 1) != 1) {}
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		for(int i = 0; i < 16; i++) {
+			while(pipe.push("\x1", 1) != 1) {}
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		for(int i = 0; i < 16; i++) {
+			while(pipe.push("\x1", 1) != 1) {}
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		for(int i = 0; i < 16; i++) {
+			while(pipe.push("\x1", 1) != 1) {}
+		}
+	}};
+	// Wait for the writes to begin
+	while(!write_started) { std::this_thread::yield(); }
+	// Continuously read until we get to 64 bytes of data
+	int64_t total_read_bytes{0};
+	while(total_read_bytes != 64) {
+		// socket read
+		int64_t read_bytes{0};
+		if((read_bytes = socket.recv(bytes.data() + total_read_bytes, (64 - static_cast<size_t>(total_read_bytes)))) < 0) { continue; }
+		total_read_bytes += read_bytes;
+	}
+	// Wait for writer to end
+	write_thread.join();
+
+	// Validate
+	EXPECT_EQ(bytes.at(63), std::byte(1));
+}
+
+TEST(OSTest, SocketRawSend_NoInterrupt) {
+	// Setup
+	Pipe					 pipe;
+	FileDescriptor			 pipe_write_fd{pipe.get_write_fd()()};
+	StreamSocket			 socket(pipe_write_fd);
+	std::array<std::byte, 1> bytes;
+
+	// Execute
+	while(socket.send(reinterpret_cast<const std::byte *>("\x1"), 1) != 1) {}
+	while(pipe.pull(bytes.data(), 1) != 1) {}
+
+	// Validate
+	EXPECT_EQ(bytes.at(0), std::byte(1));
+}
+
+TEST(OSTest, SocketRawSend_Interrupt) {
+	// Setup
+	Pipe					  pipe;
+	FileDescriptor			  pipe_write_fd{pipe.get_write_fd()()};
+	StreamSocket			  socket(pipe_write_fd);
+	std::array<std::byte, 64> bytes;
+
+	// Execute
+	// Start writing
+	bool		write_started{false};
+	std::thread write_thread{[&]() {
+		write_started = true;
+		for(int i = 0; i < 4; i++) {
+			// Write 16 bytes at once
+			socket.send(reinterpret_cast<const std::byte *>("\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1\x1"), 16);
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}};
+	// Wait for the writes to begin
+	while(!write_started) { std::this_thread::yield(); }
+	// Continuously read until we get to 64 bytes of data
+	int64_t total_read_bytes{0};
+	while(total_read_bytes != 64) {
+		// socket read
+		int64_t read_bytes{0};
+		if((read_bytes = pipe.pull(bytes.data() + total_read_bytes, (64 - static_cast<size_t>(total_read_bytes)))) < 0) { continue; }
+		total_read_bytes += read_bytes;
+	}
+	// Wait for writer to end
+	write_thread.join();
+
+	// Validate
+	EXPECT_EQ(bytes.at(63), std::byte(1));
+}
 TEST(OSTest, SocketUnitReceive) {
 	// Setup
 	Pipe		   pipe;

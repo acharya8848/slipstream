@@ -63,8 +63,8 @@ class StreamSocket {
 	void io_wait(int &);
 
 	/**
-	 * Read raw bytes from the socket to the given buffer
-	 * @param void* The buffer pointer to use as byte array
+	 * Read raw bytes from the socket to the given buffer until there's nothing left
+	 * @param std::byte* The buffer pointer to use as byte array
 	 * @param max_bytes_to_read The max number of bytes to be read
 	 * @returns Number of bytes that were read
 	 */
@@ -93,7 +93,7 @@ class StreamSocket {
 	bool recv_one(std::byte *, uint64_t) const;
 
 	/**
-	 * Raw write bytes from the given buffer to the socket
+	 * Raw write bytes from the given buffer to the socket until we can't anymore
 	 * @param void* buffer to read data from
 	 * @param size_t number of bytes to read from the buffer
 	 * @returns The number of bytes that were written to the socket
