@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <spdlog/logger.h>
 #include <thread>
 #include <utility>
@@ -37,6 +38,8 @@ struct ClientControlBlock {
  */
 struct ConnMan::ConnManPrivate {
 	std::map<int, ClientControlBlock> raw_socket_to_control_block;
+	std::vector<size_t>				  storage_locations;
+	std::mutex						  storage_locations_lock;
 	EPoll							  epoll{};
 	std::atomic<size_t>				  connections_count{0};
 	bool							  stop{false};
@@ -49,7 +52,7 @@ struct ConnMan::ConnManPrivate {
 		// Read remaining bytes
 		int64_t read_bytes_in_turn{0};
 		if((read_bytes_in_turn = streamsocket.recv((data + streamsocket_control_block.read_bytes_counter),
-												   (BytesToFill - streamsocket_control_block.read_bytes_counter))) < 0) {
+												   (BytesToFill - streamsocket_control_block.read_bytes_counter))) <= 0) {
 			streamsocket_control_block.error = true;
 			return false;
 		}
@@ -62,7 +65,11 @@ struct ConnMan::ConnManPrivate {
 		return false;
 	}
 
-	ConnManPrivate() : logger{SlipStreamLogger::Logger::getInstance().new_logger(CONNMAN_NAME)} {}
+	ConnManPrivate() : logger{SlipStreamLogger::Logger::getInstance().new_logger(CONNMAN_NAME)} {
+		// Initialize the storage locations vector
+		storage_locations.reserve(SlipStreamOptions::ConnManMaxClients + 1);
+		for(size_t i = 0; i < SlipStreamOptions::ConnManMaxClients; i++) { storage_locations.push_back(i); }
+	}
 	~ConnManPrivate() {}
 };
 
@@ -71,24 +78,38 @@ ConnMan::~ConnMan() {}
 
 SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *ConnMan::register_client(StreamSocket &&client) {
 	int raw_client_socket = client.get_fd()();
-	pImpl->logger.info("new incoming client connection from socket file descriptor '{}'", raw_client_socket);
+	pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
+	if(!pImpl->epoll.track_io_edge_triggered(client.get_fd())) {
+		pImpl->logger.error("incoming client connection from socket '{}' cannot be tracked via epoll;", raw_client_socket);
+		return nullptr;
+	}
 
-	// Compute where the storage for the new client is at
-	size_t new_connection_count = (++pImpl->connections_count);
-
-	// Track the new client with epoll
-	pImpl->epoll.track_io_edge_triggered(client.get_fd());
+	// Client storage offset
+	pImpl->storage_locations_lock.lock();
+	if(pImpl->storage_locations.empty()) {
+		pImpl->logger.error(
+			"connman at connection limit of '{}'; refusing new client request from socket '{}';", pImpl->connections_count.load(), raw_client_socket);
+		pImpl->storage_locations_lock.unlock();
+		return nullptr;
+	}
+	size_t storage_space_location = *pImpl->storage_locations.rbegin();
+	pImpl->storage_locations.pop_back();
+	pImpl->storage_locations_lock.unlock();
+	pImpl->logger.info("new client storage offset '{}';", storage_space_location);
 
 	// Register incoming client with a control block of its own
 	pImpl->raw_socket_to_control_block[raw_client_socket] = ClientControlBlock{.client = std::move(client),
-																			   .storage_space_location = (new_connection_count - 1),
+																			   .storage_space_location = storage_space_location,
 																			   .read_bytes_counter = 0,
 																			   .incoming_message_type = SlipStreamData::MessageType::None,
 																			   .incoming_message_size = 0,
 																			   .light = SlipStreamData::Light::Green,
 																			   .error = false};
 
-	return &client_data[new_connection_count - 1];
+	// Track the new client with epoll
+	pImpl->logger.info("connman now handling '{}' clients;", ++pImpl->connections_count);
+
+	return &client_data[storage_space_location];
 }
 
 size_t ConnMan::get_connections_count() const { return pImpl->connections_count; }
@@ -106,7 +127,7 @@ void ConnMan::start_io_thread() {
 																					FileDescriptor{-1},
 																					FileDescriptor{-1}}};
 
-	while(pImpl->stop) {
+	while(!pImpl->stop) {
 		// If nothing to do, wait for something
 		if(pImpl->connections_count == 0) {
 			// Might cause the CPU to just sit and burn if yield doesn't do anything
@@ -123,6 +144,7 @@ void ConnMan::start_io_thread() {
 
 		// Loop over ready clients
 		for(size_t ready_index = 0; ready_index < static_cast<size_t>(ready_count); ready_index++) {
+			// Find the corresponding socket control block
 			auto socket_control_block_itr = pImpl->raw_socket_to_control_block.find(ready_raw_fds.at(ready_index)());
 			if(socket_control_block_itr == pImpl->raw_socket_to_control_block.end()) { continue; }
 
@@ -133,12 +155,21 @@ void ConnMan::start_io_thread() {
 			auto &client_header = client_message_headers.at(socket_control_block.storage_space_location);
 			auto &client_storage = client_data.at(socket_control_block.storage_space_location);
 
+			// Read
 			if(socket_control_block.light == SlipStreamData::Light::Green) {
 				// Header
 				if(pImpl->read_data(
 					   streamsocket, socket_control_block, reinterpret_cast<std::byte *>(&client_header), SlipStreamData::FrameHeaderSize)) {
 					socket_control_block.read_bytes_counter = 0;
 					socket_control_block.light = SlipStreamData::Light::Red;
+				} else if(socket_control_block.error) {
+					// There was an error when reading the client, so we disconnect
+					size_t storage_space_location = socket_control_block.storage_space_location;
+					pImpl->epoll.untrack_io_edge_triggered(streamsocket.get_fd());
+					pImpl->storage_locations_lock.lock();
+					pImpl->raw_socket_to_control_block.erase(socket_control_block_itr);
+					pImpl->storage_locations.push_back(storage_space_location);
+					pImpl->storage_locations_lock.unlock();
 				}
 			} else if(socket_control_block.light == SlipStreamData::Light::Red) {
 				// Message
@@ -147,8 +178,18 @@ void ConnMan::start_io_thread() {
 					socket_control_block.light = SlipStreamData::Light::Green;
 					client_storage.data_type = static_cast<uint8_t>(client_header.msg_type);
 					client_storage.push_write_forward();
+				} else if(socket_control_block.error) {
+					// There was an error when reading the client, so we disconnect
+					size_t storage_space_location = socket_control_block.storage_space_location;
+					pImpl->epoll.untrack_io_edge_triggered(streamsocket.get_fd());
+					pImpl->storage_locations_lock.lock();
+					pImpl->raw_socket_to_control_block.erase(socket_control_block_itr);
+					pImpl->storage_locations.push_back(storage_space_location);
+					pImpl->storage_locations_lock.unlock();
 				}
 			}
+
+			// Write
 		}
 	}
 }
