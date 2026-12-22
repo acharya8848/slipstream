@@ -67,12 +67,14 @@ class EPoll {
 
 	/**
 	 * Wait for tracked inputs to be ready
-	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever)
-	 * @param array<SubjectFD> The array to put event triggering FDs in
+	 * @param timeout Timeout in number of milliseconds to wait for (-1 waits forever)
+	 * @param subject_fds The array to put event triggering FDs in
 	 * @returns Number of events that fired
 	 */
 	template <std::size_t N>
-	int wait_many(int, std::array<FileDescriptor, N> &);
+	inline int wait_many(int timeout, std::array<FileDescriptor, N> &subject_fds) {
+		return wait_many(timeout, subject_fds.data(), N);
+	}
 
 	/**
 	 * Wait for tracked inputs to be ready
@@ -81,6 +83,15 @@ class EPoll {
 	 * @returns Number of events that fired
 	 */
 	int wait_many(int, std::vector<int> &);
+
+	/**
+	 * Wait for the tracked inputs to be ready
+	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever)
+	 * @param FileDescriptor* raw access to array of file descriptors to store event generating ones into
+	 * @param size_t maximum capacity of the passed in file descriptor raw array
+	 * @returns Number of events that fired
+	 */
+	int wait_many(int, FileDescriptor *, size_t);
 
   private:
 	// Hide OS interactions

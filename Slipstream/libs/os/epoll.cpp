@@ -85,12 +85,11 @@ bool EPoll::wait(int timeout) noexcept {
 	return epoll_wait(pImpl->epoll_fd(), wait_event, 1, timeout);
 }
 
-template <std::size_t N>
-int EPoll::wait_many(int timeout, std::array<FileDescriptor, N> &subject_fds) {
+int EPoll::wait_many(int timeout, FileDescriptor *subject_fds, size_t N) {
 	if(pImpl->evs.capacity() < N) { pImpl->evs.reserve(N); }
 
 	int events_count{0};
-	if((events_count = epoll_wait(pImpl->epoll_fd(), pImpl->evs.data(), N, timeout)) != 0) {
+	if((events_count = epoll_wait(pImpl->epoll_fd(), pImpl->evs.data(), static_cast<int>(N), timeout)) != 0) {
 		for(int i = 0; i < events_count; i++) {
 			const auto &event = pImpl->evs.at(static_cast<size_t>(i));
 			subject_fds[i](event.data.fd);
