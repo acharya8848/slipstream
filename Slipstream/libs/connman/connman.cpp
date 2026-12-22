@@ -3,16 +3,21 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <spdlog/logger.h>
 #include <thread>
 #include <utility>
 
 #include "connman/connman.hpp"
 #include "data/data.hpp"
+#include "logger/logger.hpp"
 #include "options/options.hpp"
 #include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 #include "os/streamsocket.hpp"
 #include "spsc_queue/spsc_queue.hpp"
+
+// Logs will be written under this name
+#define CONNMAN_NAME "connman"
 
 /**
  * Forward declarations (Data)
@@ -36,6 +41,10 @@ struct ConnMan::ConnManPrivate {
 	std::atomic<size_t>				  connections_count{0};
 	bool							  stop{false};
 
+	// Logger
+	spdlog::logger logger;
+
+	// non-blocking data read helper
 	bool read_data(const StreamSocket &streamsocket, ClientControlBlock &streamsocket_control_block, std::byte *data, size_t BytesToFill) {
 		// Read remaining bytes
 		int64_t read_bytes_in_turn{0};
@@ -53,7 +62,7 @@ struct ConnMan::ConnManPrivate {
 		return false;
 	}
 
-	ConnManPrivate() {}
+	ConnManPrivate() : logger{SlipStreamLogger::Logger::getInstance().new_logger(CONNMAN_NAME)} {}
 	~ConnManPrivate() {}
 };
 
@@ -61,6 +70,9 @@ ConnMan::ConnMan() : pImpl{std::make_unique<ConnMan::ConnManPrivate>()} {}
 ConnMan::~ConnMan() {}
 
 SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *ConnMan::register_client(StreamSocket &&client) {
+	int raw_client_socket = client.get_fd()();
+	pImpl->logger.info("new incoming client connection from socket file descriptor '{}'", raw_client_socket);
+
 	// Compute where the storage for the new client is at
 	size_t new_connection_count = (++pImpl->connections_count);
 
@@ -68,7 +80,6 @@ SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *C
 	pImpl->epoll.track_io_edge_triggered(client.get_fd());
 
 	// Register incoming client with a control block of its own
-	int raw_client_socket = client.get_fd()();
 	pImpl->raw_socket_to_control_block[raw_client_socket] = ClientControlBlock{.client = std::move(client),
 																			   .storage_space_location = (new_connection_count - 1),
 																			   .read_bytes_counter = 0,
@@ -141,3 +152,5 @@ void ConnMan::start_io_thread() {
 		}
 	}
 }
+
+void ConnMan::stop_io_thread() { pImpl->stop = true; }
