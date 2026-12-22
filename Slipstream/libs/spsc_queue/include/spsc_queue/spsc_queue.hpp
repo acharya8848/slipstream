@@ -106,6 +106,21 @@ class SPSCQueue {
 	}
 
 	/**
+	 * Check if either retrieving or writing something to the queue would cause a block
+	 * @param write If the block check needs to be done for write operations, pass true here (defaults to false)
+	 * @returns true if the operation would block, false otherwise
+	 */
+	bool would_block(bool write = false) const {
+		if(write && (read_head == write_head) && !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
+			return true;
+		} else if((read_head == write_head) && (static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
 	 * Reference to the first element in the queue
 	 * Blocks until something can be returned
 	 */
