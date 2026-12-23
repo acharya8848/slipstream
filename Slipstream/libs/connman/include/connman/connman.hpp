@@ -8,6 +8,38 @@
 #include "os/streamsocket.hpp"
 #include "spsc_queue/spsc_queue.hpp"
 
+/**
+ * Simple type that encapsulates the storage poitners for a client
+ */
+struct ClientReadWriteStorage {
+	// SPSC Queue type alias
+	using FastQueue = SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>;
+
+	// // Copy semantics
+	// ClientReadWriteStorage(const ClientReadWriteStorage &other) {
+	// 	this->read_storage = other.read_storage;
+	// 	this->write_storage = other.write_storage;
+	// }
+	// ClientReadWriteStorage &operator=(const ClientReadWriteStorage &other) {
+	// 	this->read_storage = other.read_storage;
+	// 	this->write_storage = other.write_storage;
+	// 	return *this;
+	// }
+
+	/**
+	 * Pointer to the read queue
+	 */
+	FastQueue *read_storage;
+
+	/**
+	 * Pointer to the write queue
+	 */
+	FastQueue *write_storage;
+};
+
+/**
+ * Single threaded asynchronous connections manager
+ */
 class ConnMan {
   public:
 	/**
@@ -22,12 +54,17 @@ class ConnMan {
 	/**
 	 * Register handler for a new client
 	 */
-	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *register_client(StreamSocket &&);
+	ClientReadWriteStorage register_client(StreamSocket &&);
+
+	/**
+	 * Check if the IO thread is running
+	 */
+	bool is_io_thread_running() const;
 
 	/**
 	 * Start the IO work
 	 */
-	void start_io_thread();
+	void spin_io();
 
 	/**
 	 * Signal the IO thread to stop
@@ -54,10 +91,10 @@ class ConnMan {
 	/**
 	 * Transparent storage for clients
 	 */
-	std::array<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>, SlipStreamOptions::ConnManMaxClients> client_read_data;
-	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients> client_read_headers;
-	std::array<SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>, SlipStreamOptions::ConnManMaxClients> client_write_data;
-	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients> client_write_headers;
+	std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients> client_read_data;
+	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>		client_read_headers;
+	std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients> client_write_data;
+	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>		client_write_headers;
 
   private:
 	// Hide private implementation details
