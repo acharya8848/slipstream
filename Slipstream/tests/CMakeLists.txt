@@ -7,6 +7,14 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 
+# ConnMan testing
+add_executable(connman_tests connman/tests.cpp)
+target_link_libraries(connman_tests PRIVATE os)
+target_link_libraries(connman_tests PRIVATE slipstreamdata)
+target_link_libraries(connman_tests PRIVATE slipstreamoptions)
+target_link_libraries(connman_tests PRIVATE GTest::gtest_main)
+gtest_discover_tests(connman_tests)
+
 # Order book testing
 add_executable(order_book_tests order_book/tests.cpp)
 target_link_libraries(order_book_tests PRIVATE order_book)
