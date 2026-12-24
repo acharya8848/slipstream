@@ -15,8 +15,7 @@ template <typename E, std::size_t N>
 class SPSCQueue {
   public:
 	/**
-	 * Optional data type signal
-	 */
+	 * Optional data type signal */
 	uint8_t data_type{0};
 
   public:
@@ -82,11 +81,21 @@ class SPSCQueue {
 	}
 
 	/**
-	 * Raw access to the current queue position
+	 * Raw access to the current write queue position
 	 */
 	std::byte *raw_write_location() const {
 		// const_cast to work around the const-ness of the function
 		E *element_ptr = const_cast<E *>(&circular_buffer[write_head]);
+
+		return reinterpret_cast<std::byte *>(element_ptr);
+	}
+
+	/**
+	 * Raw access to the current read queue position
+	 */
+	std::byte *raw_read_location() const {
+		// const_cast to work around the const-ness of the function
+		E *element_ptr = const_cast<E *>(&circular_buffer[read_head]);
 
 		return reinterpret_cast<std::byte *>(element_ptr);
 	}
