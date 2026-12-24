@@ -63,7 +63,7 @@ struct Quote {
 	/**
 	 * Symbol the quote is related to
 	 */
-	std::byte symbol[12];
+	std::byte symbol[16];
 
 	/**
 	 * Unix epoch nanoseconds timestamp
@@ -71,24 +71,23 @@ struct Quote {
 	uint64_t ts_ns;
 
 	/**
-	 * Bid quantity
-	 */
-	uint32_t bid_qty;
-
-	/**
 	 * Bid price
 	 */
 	int64_t bid_px;
 
 	/**
-	 * Ask quantity
-	 */
-	uint32_t ask_qty;
-
-	/**
 	 * Ask price
 	 */
 	int64_t ask_px;
+	/**
+	 * Bid quantity
+	 */
+	uint32_t bid_qty;
+
+	/**
+	 * Ask quantity
+	 */
+	uint32_t ask_qty;
 };
 // Accurate size of the Quote message
 inline size_t QuoteSize =
@@ -101,7 +100,7 @@ struct Trade {
 	/**
 	 * Symbol the quote is related to
 	 */
-	std::byte symbol[12];
+	std::byte symbol[16];
 
 	/**
 	 * Unix epoch nanoseconds timestamp
@@ -109,9 +108,9 @@ struct Trade {
 	uint64_t ts_ns;
 
 	/**
-	 * Trade quantity
+	 * The ID of the trade
 	 */
-	uint32_t qty;
+	int64_t id;
 
 	/**
 	 * Trade price
@@ -119,14 +118,14 @@ struct Trade {
 	int64_t px;
 
 	/**
+	 * Trade quantity
+	 */
+	uint32_t qty;
+
+	/**
 	 * Tyep of trade to perform
 	 */
 	Aggressor aggressor;
-
-	/**
-	 * The ID of the trade
-	 */
-	int64_t id;
 };
 // Accurate size of the Trade message
 inline size_t TradeSize =
@@ -166,19 +165,14 @@ inline size_t SessionControlSize = sizeof(SessionControl::ts_ns) + sizeof(Sessio
  */
 struct NewOrder {
 	/**
-	 * Unique identity for the order
-	 */
-	uint64_t client_order_id;
-
-	/**
 	 * Symbol the quote is related to
 	 */
 	std::byte symbol[12];
 
 	/**
-	 * Status of the order
+	 * Unique identity for the order
 	 */
-	OrderStatus status;
+	uint64_t client_order_id;
 
 	/**
 	 * Unix epoch nanoseconds timestamp
@@ -191,9 +185,9 @@ struct NewOrder {
 	int64_t trade_id;
 
 	/**
-	 * Tyep of trade to perform
+	 * Trade price
 	 */
-	Aggressor aggressor;
+	int64_t limit_px;
 
 	/**
 	 * Trade quantity
@@ -201,9 +195,14 @@ struct NewOrder {
 	uint32_t qty;
 
 	/**
-	 * Trade price
+	 * Tyep of trade to perform
 	 */
-	int64_t limit_px;
+	Aggressor aggressor;
+
+	/**
+	 * Status of the order
+	 */
+	OrderStatus status;
 };
 // Accurate size of the SessionControl message
 inline size_t NewOrderSize = sizeof(NewOrder::client_order_id) + sizeof(NewOrder::symbol) + sizeof(NewOrder::status) + sizeof(NewOrder::ts_ns) +
@@ -224,9 +223,9 @@ struct ExecReport {
 	uint64_t ts_ns;
 
 	/**
-	 * Status of the order
+	 * The volume weighted average price
 	 */
-	OrderStatus status;
+	int64_t avg_px;
 
 	/**
 	 * Quantity of the instrument that was mobilized as part of this trade
@@ -234,9 +233,9 @@ struct ExecReport {
 	uint32_t filled_qty;
 
 	/**
-	 * The volume weighted average price
+	 * Status of the order
 	 */
-	int64_t avg_px;
+	OrderStatus status;
 
 	/**
 	 * The reason for report generation
@@ -257,6 +256,21 @@ union DataPacket {
 	SessionControl sessioncontrol;
 	NewOrder	   neworder;
 	ExecReport	   execreport;
+};
+
+/**
+ * Simple wrapper to combine the data packet and its type
+ */
+struct DataPacketWithType {
+	/**
+	 * The data
+	 */
+	DataPacket data;
+
+	/**
+	 * Type of the data
+	 */
+	MessageType data_type;
 };
 
 }; // namespace SlipStreamData
