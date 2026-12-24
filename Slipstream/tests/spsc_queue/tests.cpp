@@ -186,34 +186,32 @@ TEST(SPSCQueueLibTest, WrapAroundAppendReturnsCorrectly_ConsumerBlocked) {
 	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	bool		read_waiting{false};
-	std::thread read_thread{[&]() {
-		// Signal outer context thread now waiting
-		read_waiting = true;
+	std::thread read_thread{[&]() { // Read thread
 		// Block until new data is available
-		spsc_queue.wait_read_ready();
+		while(!spsc_queue.read_ready()) { spsc_queue.wait_read_ready(1); }
 		// Read written data into local buffer
 		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
 		// Push read head forward
 		spsc_queue.push_read_forward();
 		// Block until new data is available
-		spsc_queue.wait_read_ready();
+		while(!spsc_queue.read_ready()) { spsc_queue.wait_read_ready(1); }
 		// Read written data into local buffer
 		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
 		// Push read head forward
 		spsc_queue.push_read_forward();
 		// Block until new data is available
-		spsc_queue.wait_read_ready();
+		while(!spsc_queue.read_ready()) { spsc_queue.wait_read_ready(1); }
 		// Read written data into local buffer
 		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
 	}};
-	while(!read_waiting) { std::this_thread::yield(); }
+	// Write
 	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	while(!spsc_queue.write_ready()) { spsc_queue.wait_write_ready(1); }
 	spsc_queue.push_write_forward();
 	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
 	spsc_queue.push_write_forward();
 	ASSERT_FALSE(spsc_queue.write_ready());
-	spsc_queue.wait_write_ready();
+	while(!spsc_queue.write_ready()) { spsc_queue.wait_write_ready(1); }
 	ASSERT_TRUE(spsc_queue.write_ready());
 	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
 	spsc_queue.push_write_forward();
