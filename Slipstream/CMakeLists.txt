@@ -3,7 +3,8 @@ cmake_minimum_required(VERSION 3.25)
 project(
   Slipstream
   VERSION 0.0.1
-  DESCRIPTION "High performance trade benchmarking"
+  DESCRIPTION
+    "High performance trading engine with volume weighted benchmarking"
   LANGUAGES CXX)
 
 # --------------------------------------------------
