@@ -8,21 +8,20 @@
 
 /**
  * A generic lock free single-produer single-consumer queue
- * with compile-time small object optimization
  */
 template <typename E, std::size_t N>
 	requires(N >= 2)
 class SPSCQueue {
   public:
 	/**
-	 * Optional data type signal */
-	uint8_t data_type{0};
-
-  public:
-	/**
 	 * Default constructor that determines the small object optimization
 	 */
 	SPSCQueue() {}
+
+	/**
+	 * Copy constructor
+	 */
+	SPSCQueue(const SPSCQueue<E, N> &other) { *this = other; }
 
 	/**
 	 * Copy assignment operator overload
@@ -40,72 +39,34 @@ class SPSCQueue {
 	}
 
 	/**
-	 * Copy constructor
+	 * Check if we can start writing data
+	 * @returns true if writing is permitted, false otherwise
 	 */
-	SPSCQueue(const SPSCQueue<E, N> &other) {
-		// Preserve read and write head positions
-		read_head = other.read_head;
-		write_head = other.write_head;
-
-		// Preserve queue data
-		for(std::size_t i = 0; i < N; i++) { circular_buffer[i] = other.circular_buffer[i]; }
-	}
+	inline bool write_ready() const { return ((read_head != write_head) || (static_cast<bool>(read_light) ^ static_cast<bool>(write_light))); }
 
 	/**
-	 * Block until we're ready
+	 * Block until we're ready to push new data into the queue
+	 * @param timeout number of milliseconds to wait for queue to be read ready (-1 blocks forever)
 	 */
-	inline void wait_write_ready() {
-		if((read_head == write_head) && !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
-			// Block until data can be inserted
+	inline void wait_write_ready(int timeout = -1) {
+		// Write head has caught up to the read head iff both lights are the same color
+		if(!write_ready()) {
 			write_waiting = true;
-			int timeout = -1;
 			read_to_write_signal.wait_ready(timeout);
 			write_waiting = false;
 		}
 	}
 
 	/**
-	 * Insert the element into the queue
-	 * @param element The element to append to the end of the queue
-	 */
-	void append(E element) {
-		wait_write_ready();
-
-		// Insert the element at the current write head and move it forward
-		circular_buffer[write_head] = element;
-		write_head = (write_head + 1) % N;
-		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
-
-		// Singal data availability
-		if(read_waiting) { write_to_read_signal.send_ready(); }
-	}
-
-	/**
 	 * Raw access to the current write queue position
 	 */
-	std::byte *raw_write_location() const {
-		// const_cast to work around the const-ness of the function
-		E *element_ptr = const_cast<E *>(&circular_buffer[write_head]);
-
-		return reinterpret_cast<std::byte *>(element_ptr);
-	}
-
-	/**
-	 * Raw access to the current read queue position
-	 */
-	std::byte *raw_read_location() const {
-		// const_cast to work around the const-ness of the function
-		E *element_ptr = const_cast<E *>(&circular_buffer[read_head]);
-
-		return reinterpret_cast<std::byte *>(element_ptr);
-	}
+	std::byte *raw_write_location() { return reinterpret_cast<std::byte *>(&circular_buffer[write_head]); }
 
 	/**
 	 * Move write head by one step
+	 * Does not check if it permissible to do this
 	 */
 	void push_write_forward() {
-		wait_write_ready();
-
 		// Push write head forward
 		write_head = (write_head + 1) % N;
 		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
@@ -114,51 +75,53 @@ class SPSCQueue {
 		if(read_waiting) { write_to_read_signal.send_ready(); }
 	}
 
-	/**
-	 * Check if either retrieving or writing something to the queue would cause a block
-	 * @param write If the block check needs to be done for write operations, pass true here (defaults to false)
-	 * @returns true if the operation would block, false otherwise
-	 */
-	bool would_block(bool write = false) const {
-		if(write && (read_head == write_head) && !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
-			return true;
-		} else if((read_head == write_head) && (static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
-			return true;
-		}
-
-		return false;
-	}
+	// TODO: Create something similar to std::vector<T>::emplace_back for practice
 
 	/**
-	 * Reference to the first element in the queue
-	 * Blocks until something can be returned
+	 * Reference to the element at the read head
 	 */
-	const E &peek() {
-		// If read and write heads are at the same position, gotta wait for data
-		if((read_head == write_head) && (static_cast<bool>(read_light) ^ static_cast<bool>(write_light))) {
-			// Block until data availability signal comes through (does not timeout for now)
+	E &peek_write() { return circular_buffer[write_head]; }
+
+	/**
+	 * Check if we can start reading data
+	 * @returns true if reading is permitted, false otherwise
+	 */
+	inline bool read_ready() const { return ((read_head != write_head) || !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))); }
+
+	/**
+	 * Block until we're ready to read new data from the queue
+	 * @param timeout number of milliseconds to wait for queue to be write ready (-1 blocks forever)
+	 */
+	inline void wait_read_ready(int timeout = -1) {
+		// Read has caught up to the write head iff both lights are different color
+		if(!read_ready()) {
 			read_waiting = true;
-			int timeout = -1;
 			write_to_read_signal.wait_ready(timeout);
 			read_waiting = false;
 		}
-
-		// if we're here, there's guaranteed to be at least one element ready
-		return circular_buffer[read_head];
 	}
 
 	/**
-	 * Pop the first element in the queue
-	 * Doesn't block so be caseful with this one
+	 * Raw access to the current read queue position
 	 */
-	void pop() {
-		// Push the read head forward
-		read_head = (read_head + 1) % N;
-		if(read_head == 0) { read_light = static_cast<bool>(read_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
+	const std::byte *raw_read_location() const { return reinterpret_cast<const std::byte *>(&circular_buffer[read_head]); }
 
-		// If the write is waiting, signal it to go ahead
-		if(write_waiting) { read_to_write_signal.send_ready(); }
+	/**
+	 * Move read head by one step
+	 * Does not check if it is permissible to do this
+	 */
+	void push_read_forward() {
+		write_head = (write_head + 1) % N;
+		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
+
+		// Singal data availability
+		if(read_waiting) { write_to_read_signal.send_ready(); }
 	}
+
+	/**
+	 * Reference to the element at the read head
+	 */
+	const E &peek_read() const { return circular_buffer[read_head]; }
 
   private:
 	/**

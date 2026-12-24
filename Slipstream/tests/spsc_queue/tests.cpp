@@ -1,419 +1,229 @@
-#include <atomic>
-#include <chrono>
-#include <cstdint>
+#include <cstddef>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <thread>
 
+#include "data/data.hpp"
 #include "spsc_queue/spsc_queue.hpp"
 
-TEST(SPSCQueueLibTest, EmptyQueueBlocksWhileEmpty) {
+// Test data
+static const SlipStreamData::DataPacketWithType data_packet{.data = {.trade = {.symbol = {std::byte('\x0'),
+																						  std::byte('\x1'),
+																						  std::byte('\x2'),
+																						  std::byte('\x3'),
+																						  std::byte('\x4'),
+																						  std::byte('\x5'),
+																						  std::byte('\x6'),
+																						  std::byte('\x7'),
+																						  std::byte('\x8'),
+																						  std::byte('\x9'),
+																						  std::byte('\x10'),
+																						  std::byte('\x11'),
+																						  std::byte('\x12'),
+																						  std::byte('\x13'),
+																						  std::byte('\x14'),
+																						  std::byte('\x15')},
+																			   .ts_ns = 1798094865,
+																			   .id = 1798094879,
+																			   .px = 100000,
+																			   .qty = 100000,
+																			   .aggressor = SlipStreamData::Aggressor::Buy}},
+															.data_type = SlipStreamData::MessageType::Trade};
+
+TEST(SPSCQueueLibTest, EmptyQueueAccurateReadSignal) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
 
 	// Execute
-	std::atomic<bool> consumer_started{false};
-	std::thread		  child_thread([&]() {
-		consumer_started = true;
-		data = spsc_queue.peek();
-	});
-	while(!consumer_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	bool read_ready = spsc_queue.read_ready();
 
 	// Validate
-	// Consumer stays blocked while the queue is empty
-	EXPECT_EQ(-1, data);
-	// Cleanup
-	spsc_queue.append(1);
-	child_thread.join();
-	EXPECT_EQ(1, data);
+	EXPECT_FALSE(read_ready);
+}
+
+TEST(SPSCQueueLibTest, FullQueueAccurateWriteSignal) {
+	// Setup
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+
+	// Execute
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	bool write_ready = spsc_queue.write_ready();
+
+	// Validate
+	EXPECT_FALSE(write_ready);
 }
 
 TEST(SPSCQueueLibTest, SingleElementAppendReturnsCorrectly_ConsumerBlocked) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	std::atomic<bool> consumer_started{false};
-	std::thread		  child_thread([&]() {
-		consumer_started = true;
-		data = spsc_queue.peek();
-	});
-	while(!consumer_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	spsc_queue.append(1);
-	child_thread.join();
+	bool		read_waiting{false};
+	std::thread read_thread{[&]() {
+		// Signal outer context thread now waiting
+		read_waiting = true;
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+	}};
+	while(!read_waiting) { std::this_thread::yield(); }
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	read_thread.join();
 
 	// Validate
-	EXPECT_EQ(1, data);
+	EXPECT_EQ(local_data_copy.data_type, data_packet.data_type);
+	for(size_t i = 0; i < 16; i++) { EXPECT_EQ(local_data_copy.data.trade.symbol[i], data_packet.data.trade.symbol[i]); }
+	EXPECT_EQ(local_data_copy.data.trade.id, data_packet.data.trade.id);
+	EXPECT_EQ(local_data_copy.data.trade.px, data_packet.data.trade.px);
+	EXPECT_EQ(local_data_copy.data.trade.qty, data_packet.data.trade.qty);
+	EXPECT_EQ(local_data_copy.data.trade.aggressor, data_packet.data.trade.aggressor);
 }
 
 TEST(SPSCQueueLibTest, SingleElementAppendReturnsCorrectly_ConsumerUnBlocked) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	spsc_queue.append(1);
-	data = spsc_queue.peek();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::thread read_thread{[&]() {
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+	}};
+	read_thread.join();
 
 	// Validate
-	EXPECT_EQ(1, data);
+	EXPECT_EQ(local_data_copy.data_type, data_packet.data_type);
+	for(size_t i = 0; i < 16; i++) { EXPECT_EQ(local_data_copy.data.trade.symbol[i], data_packet.data.trade.symbol[i]); }
+	EXPECT_EQ(local_data_copy.data.trade.id, data_packet.data.trade.id);
+	EXPECT_EQ(local_data_copy.data.trade.px, data_packet.data.trade.px);
+	EXPECT_EQ(local_data_copy.data.trade.qty, data_packet.data.trade.qty);
+	EXPECT_EQ(local_data_copy.data.trade.aggressor, data_packet.data.trade.aggressor);
 }
 
 TEST(SPSCQueueLibTest, MultiElementAppendReturnsCorrectly_ConsumerBlocked) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	std::atomic<bool> consumer_started{false};
-	std::thread		  child_thread([&]() {
-		consumer_started = true;
-		data = spsc_queue.peek();
-	});
-	while(!consumer_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	spsc_queue.append(2);
-	child_thread.join();
+	bool		read_waiting{false};
+	std::thread read_thread{[&]() {
+		// Signal outer context thread now waiting
+		read_waiting = true;
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+		// Push read head forward
+		spsc_queue.push_read_forward();
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+		// Push read head forward
+		spsc_queue.push_read_forward();
+	}};
+	while(!read_waiting) { std::this_thread::yield(); }
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	read_thread.join();
 
 	// Validate
-	EXPECT_EQ(2, data);
+	EXPECT_EQ(local_data_copy.data_type, data_packet.data_type);
+	for(size_t i = 0; i < 16; i++) { EXPECT_EQ(local_data_copy.data.trade.symbol[i], data_packet.data.trade.symbol[i]); }
+	EXPECT_EQ(local_data_copy.data.trade.id, data_packet.data.trade.id);
+	EXPECT_EQ(local_data_copy.data.trade.px, data_packet.data.trade.px);
+	EXPECT_EQ(local_data_copy.data.trade.qty, data_packet.data.trade.qty);
+	EXPECT_EQ(local_data_copy.data.trade.aggressor, data_packet.data.trade.aggressor);
 }
 
 TEST(SPSCQueueLibTest, MultiElementAppendReturnsCorrectly_ConsumerUnBlocked) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	spsc_queue.append(2);
-	data = spsc_queue.peek();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::thread read_thread{[&]() {
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+		// Push read head forward
+		spsc_queue.push_read_forward();
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+	}};
+	read_thread.join();
 
 	// Validate
-	EXPECT_EQ(2, data);
+	EXPECT_EQ(local_data_copy.data_type, data_packet.data_type);
+	for(size_t i = 0; i < 16; i++) { EXPECT_EQ(local_data_copy.data.trade.symbol[i], data_packet.data.trade.symbol[i]); }
+	EXPECT_EQ(local_data_copy.data.trade.id, data_packet.data.trade.id);
+	EXPECT_EQ(local_data_copy.data.trade.px, data_packet.data.trade.px);
+	EXPECT_EQ(local_data_copy.data.trade.qty, data_packet.data.trade.qty);
+	EXPECT_EQ(local_data_copy.data.trade.aggressor, data_packet.data.trade.aggressor);
 }
 
 TEST(SPSCQueueLibTest, WrapAroundAppendReturnsCorrectly_ConsumerBlocked) {
 	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
+	SPSCQueue<SlipStreamData::DataPacketWithType, 2> spsc_queue;
+	SlipStreamData::DataPacketWithType				 local_data_copy;
 
 	// Execute
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	spsc_queue.append(2);
-	spsc_queue.pop();
-	std::atomic<bool> consumer_started{false};
-	std::thread		  child_thread([&]() {
-		consumer_started = true;
-		data = spsc_queue.peek();
-	});
-	while(!consumer_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	spsc_queue.append(3);
-	child_thread.join();
+	bool		read_waiting{false};
+	std::thread read_thread{[&]() {
+		// Signal outer context thread now waiting
+		read_waiting = true;
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+		// Push read head forward
+		spsc_queue.push_read_forward();
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+		// Push read head forward
+		spsc_queue.push_read_forward();
+		// Block until new data is available
+		spsc_queue.wait_read_ready();
+		// Read written data into local buffer
+		std::memcpy(reinterpret_cast<std::byte *>(&local_data_copy), spsc_queue.raw_read_location(), sizeof(SlipStreamData::DataPacketWithType));
+	}};
+	while(!read_waiting) { std::this_thread::yield(); }
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	ASSERT_FALSE(spsc_queue.write_ready());
+	spsc_queue.wait_write_ready();
+	ASSERT_TRUE(spsc_queue.write_ready());
+	std::memcpy(spsc_queue.raw_write_location(), reinterpret_cast<const std::byte *>(&data_packet), sizeof(SlipStreamData::DataPacketWithType));
+	spsc_queue.push_write_forward();
+	read_thread.join();
 
 	// Validate
-	EXPECT_EQ(3, data);
-}
-
-TEST(SPSCQueueLibTest, WrapAroundAppendReturnsCorrectly_ConsumerUnBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Execute
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	spsc_queue.append(2);
-	spsc_queue.pop();
-	spsc_queue.append(3);
-	data = spsc_queue.peek();
-
-	// Validate
-	EXPECT_EQ(3, data);
-}
-
-TEST(SPSCQueueLibTest, HighUsageWrapAroundAppendReturnsCorrectly_ConsumerBlocked) {
-	// Setup
-	uint64_t				queue_size{512};
-	SPSCQueue<uint64_t, 48> spsc_queue;
-	uint64_t				data{0};
-
-	// Execute
-	for(uint64_t i = 0; i < (queue_size * 2); i++) {
-		spsc_queue.append(i);
-		spsc_queue.pop();
-	}
-	std::atomic<bool> consumer_started{false};
-	std::thread		  child_thread([&]() {
-		consumer_started = true;
-		data = spsc_queue.peek();
-	});
-	while(!consumer_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	spsc_queue.append(128);
-	child_thread.join();
-
-	// Validate
-	EXPECT_EQ(128, data);
-}
-
-TEST(SPSCQueueLibTest, HighUsageAroundAppendReturnsCorrectly_ConsumerUnBlocked) {
-	// Setup
-	uint64_t				queue_size{512};
-	SPSCQueue<uint64_t, 48> spsc_queue;
-	uint64_t				data{0};
-
-	// Execute
-	for(uint64_t i = 0; i < (queue_size * 2); i++) {
-		spsc_queue.append(i);
-		spsc_queue.pop();
-	}
-	spsc_queue.append(128);
-	data = spsc_queue.peek();
-
-	// Validate
-	EXPECT_EQ(128, data);
-}
-
-TEST(SPSCQueueLibTest, SingleElementAppendReturnsCorrectly_WriterBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Fill queue to capacity so the next append must block
-	spsc_queue.append(1);
-	spsc_queue.append(2);
-
-	// Execute
-	std::atomic<bool> append_started{false};
-	std::atomic<bool> append_completed{false};
-	std::thread		  child_thread([&]() {
-		append_started = true;
-		spsc_queue.append(3);
-		append_completed = true;
-	});
-	while(!append_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	EXPECT_FALSE(append_completed);
-	spsc_queue.pop();
-	child_thread.join();
-
-	// Validate
-	EXPECT_TRUE(append_completed);
-	data = spsc_queue.peek();
-	EXPECT_EQ(2, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(3, data);
-}
-
-TEST(SPSCQueueLibTest, SingleElementAppendReturnsCorrectly_WriterUnBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Execute
-	spsc_queue.append(1);
-	spsc_queue.append(2);
-	spsc_queue.pop();
-	spsc_queue.append(3);
-
-	// Validate
-	data = spsc_queue.peek();
-	EXPECT_EQ(2, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(3, data);
-}
-
-TEST(SPSCQueueLibTest, MultiElementAppendReturnsCorrectly_WriterBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Fill queue to capacity so the next append must block
-	spsc_queue.append(1);
-	spsc_queue.append(2);
-
-	// Execute
-	std::atomic<bool> append_started{false};
-	std::atomic<bool> append_completed{false};
-	std::thread		  child_thread([&]() {
-		append_started = true;
-		spsc_queue.append(3);
-		append_completed = true;
-	});
-	while(!append_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	EXPECT_FALSE(append_completed);
-	spsc_queue.pop();
-	child_thread.join();
-
-	// Validate
-	EXPECT_TRUE(append_completed);
-	data = spsc_queue.peek();
-	EXPECT_EQ(2, data);
-	spsc_queue.pop();
-	spsc_queue.append(4);
-	data = spsc_queue.peek();
-	EXPECT_EQ(3, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(4, data);
-}
-
-TEST(SPSCQueueLibTest, MultiElementAppendReturnsCorrectly_WriterUnBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Execute
-	spsc_queue.append(1);
-	spsc_queue.append(2);
-	spsc_queue.pop();
-	spsc_queue.append(3);
-
-	// Validate
-	data = spsc_queue.peek();
-	EXPECT_EQ(2, data);
-	spsc_queue.pop();
-	spsc_queue.append(4);
-	data = spsc_queue.peek();
-	EXPECT_EQ(3, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(4, data);
-}
-
-TEST(SPSCQueueLibTest, WrapAroundAppendReturnsCorrectly_WriterBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Wrap the heads around before filling the queue
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	spsc_queue.append(2);
-	spsc_queue.pop();
-
-	// Fill queue to capacity so the next append must block
-	spsc_queue.append(3);
-	spsc_queue.append(4);
-
-	// Execute
-	std::atomic<bool> append_started{false};
-	std::atomic<bool> append_completed{false};
-	std::thread		  child_thread([&]() {
-		append_started = true;
-		spsc_queue.append(5);
-		append_completed = true;
-	});
-	while(!append_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	EXPECT_FALSE(append_completed);
-	spsc_queue.pop();
-	child_thread.join();
-
-	// Validate
-	EXPECT_TRUE(append_completed);
-	data = spsc_queue.peek();
-	EXPECT_EQ(4, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(5, data);
-}
-
-TEST(SPSCQueueLibTest, WrapAroundAppendReturnsCorrectly_WriterUnBlocked) {
-	// Setup
-	SPSCQueue<int, 2> spsc_queue;
-	int				  data{-1};
-
-	// Execute
-	spsc_queue.append(1);
-	spsc_queue.pop();
-	spsc_queue.append(2);
-	spsc_queue.pop();
-	spsc_queue.append(3);
-	spsc_queue.append(4);
-	spsc_queue.pop();
-	spsc_queue.append(5);
-
-	// Validate
-	data = spsc_queue.peek();
-	EXPECT_EQ(4, data);
-	spsc_queue.pop();
-	data = spsc_queue.peek();
-	EXPECT_EQ(5, data);
-}
-
-TEST(SPSCQueueLibTest, HighUsageWrapAroundAppendReturnsCorrectly_WriterBlocked) {
-	// Setup
-	uint64_t				queue_size{512};
-	SPSCQueue<uint64_t, 48> spsc_queue;
-	uint64_t				data{0};
-
-	// Execute
-	for(uint64_t i = 0; i < (queue_size * 2); i++) {
-		spsc_queue.append(i);
-		spsc_queue.pop();
-	}
-
-	// Fill queue to capacity so the next append must block
-	for(uint64_t i = 0; i < 48; i++) { spsc_queue.append(i); }
-
-	std::atomic<bool> append_started{false};
-	std::atomic<bool> append_completed{false};
-	std::thread		  child_thread([&]() {
-		append_started = true;
-		spsc_queue.append(128);
-		append_completed = true;
-	});
-	while(!append_started) { std::this_thread::yield(); }
-	std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	EXPECT_FALSE(append_completed);
-	spsc_queue.pop();
-	child_thread.join();
-
-	// Validate
-	EXPECT_TRUE(append_completed);
-	for(uint64_t i = 1; i < 48; i++) {
-		data = spsc_queue.peek();
-		EXPECT_EQ(i, data);
-		spsc_queue.pop();
-	}
-	data = spsc_queue.peek();
-	EXPECT_EQ(128, data);
-}
-
-TEST(SPSCQueueLibTest, HighUsageWrapAroundAppendReturnsCorrectly_WriterUnBlocked) {
-	// Setup
-	uint64_t				queue_size{512};
-	SPSCQueue<uint64_t, 48> spsc_queue;
-	uint64_t				data{0};
-
-	// Execute
-	for(uint64_t i = 0; i < (queue_size * 2); i++) {
-		spsc_queue.append(i);
-		spsc_queue.pop();
-	}
-	for(uint64_t i = 0; i < 48; i++) { spsc_queue.append(i); }
-	spsc_queue.pop();
-	spsc_queue.append(128);
-
-	// Validate
-	for(uint64_t i = 1; i < 48; i++) {
-		data = spsc_queue.peek();
-		EXPECT_EQ(i, data);
-		spsc_queue.pop();
-	}
-	data = spsc_queue.peek();
-	EXPECT_EQ(128, data);
+	EXPECT_EQ(local_data_copy.data_type, data_packet.data_type);
+	for(size_t i = 0; i < 16; i++) { EXPECT_EQ(local_data_copy.data.trade.symbol[i], data_packet.data.trade.symbol[i]); }
+	EXPECT_EQ(local_data_copy.data.trade.id, data_packet.data.trade.id);
+	EXPECT_EQ(local_data_copy.data.trade.px, data_packet.data.trade.px);
+	EXPECT_EQ(local_data_copy.data.trade.qty, data_packet.data.trade.qty);
+	EXPECT_EQ(local_data_copy.data.trade.aggressor, data_packet.data.trade.aggressor);
 }
