@@ -13,18 +13,7 @@
  */
 struct ClientReadWriteStorage {
 	// SPSC Queue type alias
-	using FastQueue = SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize>;
-
-	// // Copy semantics
-	// ClientReadWriteStorage(const ClientReadWriteStorage &other) {
-	// 	this->read_storage = other.read_storage;
-	// 	this->write_storage = other.write_storage;
-	// }
-	// ClientReadWriteStorage &operator=(const ClientReadWriteStorage &other) {
-	// 	this->read_storage = other.read_storage;
-	// 	this->write_storage = other.write_storage;
-	// 	return *this;
-	// }
+	using FastQueue = SPSCQueue<SlipStreamData::DataPacketWithType, SlipStreamOptions::SPSCQueueBufferSize>;
 
 	/**
 	 * Pointer to the read queue
