@@ -1,4 +1,5 @@
 #include <format>
+#include <utility>
 
 extern "C" {
 #include <errno.h>
@@ -40,6 +41,13 @@ struct Pipe::PipePrivate {
 
 Pipe::Pipe() : pImpl{std::make_unique<PipePrivate>()} {}
 Pipe::~Pipe() {}
+
+Pipe::Pipe(Pipe &&other) : pImpl{std::move(other.pImpl)} {}
+Pipe &Pipe::operator=(Pipe &&other) {
+	if(this != &other) { pImpl = std::move(other.pImpl); }
+
+	return *this;
+}
 
 ssize_t Pipe::push(const void *buf, size_t count) { return write(pImpl->writefd(), buf, count); }
 ssize_t Pipe::pull(void *buf, size_t count) { return read(pImpl->readfd(), buf, count); }

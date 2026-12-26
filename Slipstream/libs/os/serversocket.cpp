@@ -171,6 +171,13 @@ struct ServerSocket::ServerSocketPrivate {
 ServerSocket::ServerSocket() : pImpl{std::make_unique<ServerSocketPrivate>()} {}
 ServerSocket::~ServerSocket() {}
 
+ServerSocket::ServerSocket(ServerSocket &&other) : pImpl{std::move(other.pImpl)} {}
+ServerSocket &ServerSocket::operator=(ServerSocket &&other) {
+	if(this != &other) { pImpl = std::move(other.pImpl); }
+
+	return *this;
+}
+
 bool ServerSocket::listen(std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
 	return pImpl->listen(NULL, port.c_str(), new_client_handler);
 }

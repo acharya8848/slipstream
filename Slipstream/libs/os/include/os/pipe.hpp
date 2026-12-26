@@ -25,6 +25,12 @@ class Pipe {
 	~Pipe();
 
 	/**
+	 * Move semantics
+	 */
+	Pipe(Pipe &&);
+	Pipe &operator=(Pipe &&);
+
+	/**
 	 * Push the given bytes into the write end of the pipe
 	 * @param void* pointer to the byte buffer
 	 * @param size_t number of bytes to push into the pipe

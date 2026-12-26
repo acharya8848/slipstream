@@ -23,6 +23,12 @@ class EPoll {
 	~EPoll();
 
 	/**
+	 * Move semantics
+	 */
+	EPoll(EPoll &&);
+	EPoll &operator=(EPoll &&);
+
+	/**
 	 * Retrieve the file descriptor of this epoll instance
 	 * @returns Integer representing the file descriptor for the epoll instance
 	 */

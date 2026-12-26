@@ -1,4 +1,5 @@
 #include <memory>
+#include <utility>
 
 #include "os/epoll.hpp"
 #include "os/pipe.hpp"
@@ -31,6 +32,13 @@ struct InterProcessSignal::InterProcessSignalPrivate {
 
 InterProcessSignal::InterProcessSignal() : pImpl{std::make_unique<InterProcessSignalPrivate>()} {}
 InterProcessSignal::~InterProcessSignal() {}
+
+InterProcessSignal::InterProcessSignal(InterProcessSignal &&other) : pImpl{std::move(other.pImpl)} {}
+InterProcessSignal &InterProcessSignal::operator=(InterProcessSignal &&other) {
+	if(this != &other) { pImpl = std::move(other.pImpl); }
+
+	return *this;
+}
 
 bool InterProcessSignal::wait_ready(const int &timeout) {
 	// Wait for a signal from the write side

@@ -26,6 +26,12 @@ class ServerSocket {
 	~ServerSocket();
 
 	/**
+	 * Move semantics
+	 */
+	ServerSocket(ServerSocket &&);
+	ServerSocket &operator=(ServerSocket &&);
+
+	/**
 	 * Register a new server that listens for incoming connection requests
 	 * @param string the hostname to bind to
 	 * @param string the port to listen at for connections in

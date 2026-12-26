@@ -18,6 +18,12 @@ class InterProcessSignal {
 	~InterProcessSignal();
 
 	/**
+	 * Move semantics
+	 */
+	InterProcessSignal(InterProcessSignal &&);
+	InterProcessSignal &operator=(InterProcessSignal &&);
+
+	/**
 	 * Helper that blocks execution until the other side signals
 	 * Note that this will block execution until either there is an event, there is an OS signal, or the timeout is exceeded (if not -1)
 	 * @param timeout The maximum amount of time to wait in milliseconds; uses monotonic clock; -1 blocks forever

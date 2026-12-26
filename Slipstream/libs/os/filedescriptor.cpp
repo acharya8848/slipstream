@@ -28,14 +28,9 @@ struct FileDescriptor::FileDescriptorPrivate {
 };
 
 FileDescriptor::FileDescriptor(int fd) : pImpl{std::make_unique<FileDescriptorPrivate>(fd)} {}
-FileDescriptor::FileDescriptor(FileDescriptor &&other) : pImpl{std::make_unique<FileDescriptorPrivate>(other.pImpl->_fd)} {
-	// Prevent the old descriptor from cleaning up
-	other.pImpl->_fd = -1;
-}
+FileDescriptor::FileDescriptor(FileDescriptor &&other) : pImpl{std::move(other.pImpl)} {}
 FileDescriptor &FileDescriptor::operator=(FileDescriptor &&other) {
-	this->pImpl->_fd = other.pImpl->_fd;
-	// Prevent the old descriptor from cleaning up
-	other.pImpl->_fd = -1;
+	if(this != &other) { pImpl = std::move(other.pImpl); }
 
 	return *this;
 }

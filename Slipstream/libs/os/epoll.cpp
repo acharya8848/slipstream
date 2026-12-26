@@ -1,4 +1,3 @@
-#include <array>
 #include <atomic>
 #include <cstdint>
 #include <format>
@@ -59,6 +58,12 @@ struct EPoll::EPollPrivate {
 
 EPoll::EPoll() : pImpl{std::make_unique<EPollPrivate>()} {}
 EPoll::~EPoll() {}
+
+EPoll::EPoll(EPoll &&other) : pImpl{std::move(other.pImpl)} {}
+EPoll &EPoll::operator=(EPoll &&other) {
+	if(this != &other) { pImpl = std::move(other.pImpl); }
+	return *this;
+}
 
 const FileDescriptor &EPoll::get_epoll_fd() const noexcept { return pImpl->epoll_fd; }
 
