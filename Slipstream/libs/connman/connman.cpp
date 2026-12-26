@@ -54,9 +54,11 @@ bool read_client_data(ClientControlBlock &streamsocket_control_block, std::byte 
 	// Read remaining bytes
 	int64_t read_bytes_in_turn{0};
 	if((read_bytes_in_turn = streamsocket_control_block.client.recv((data + streamsocket_control_block.read_bytes_counter),
-																	(BytesToFill - streamsocket_control_block.read_bytes_counter))) <= 0) {
+																	(BytesToFill - streamsocket_control_block.read_bytes_counter))) < 0) {
 		streamsocket_control_block.error = true;
 		return false;
+	} else if(read_bytes_in_turn == 0) {
+		return (streamsocket_control_block.read_bytes_counter >= BytesToFill ? true : false);
 	}
 
 	// Increment read bytes count
@@ -76,13 +78,17 @@ bool read_client_data(ClientControlBlock &streamsocket_control_block, std::byte 
 bool write_client_data(ClientControlBlock &streamsocket_control_block, const std::byte *data, size_t BytesToFill) {
 	int64_t sent_bytes_in_turn{0};
 	if((sent_bytes_in_turn = streamsocket_control_block.client.send((data + streamsocket_control_block.write_bytes_counter),
-																	(BytesToFill - streamsocket_control_block.write_bytes_counter))) <= 0) {
+																	(BytesToFill - streamsocket_control_block.write_bytes_counter))) < 0) {
 		streamsocket_control_block.error = true;
 		return false;
+	} else if(sent_bytes_in_turn == 0) {
+		return (streamsocket_control_block.write_bytes_counter >= BytesToFill ? true : false);
 	}
 
 	// Increment written bytes count
 	streamsocket_control_block.read_bytes_counter += static_cast<size_t>(sent_bytes_in_turn);
+
+	// If we've written the full packet, return true
 	return (streamsocket_control_block.write_bytes_counter >= BytesToFill ? true : false);
 }
 }; // namespace

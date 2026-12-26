@@ -127,7 +127,7 @@ int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const {
 	}
 
 	// Client disconnect detection
-	if(bytes_read == 0) { return 0; }
+	if(bytes_read == 0) { return -1; }
 
 	// Nonblocking errors
 	if((bytes_read == -1) && ((errno == EAGAIN) || (errno == EWOULDBLOCK))) { return total_bytes_read; }
