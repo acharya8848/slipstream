@@ -63,7 +63,7 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 		throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERRNO: {}", server_name, gai_strerror(getaddrinfo_result)));
 	}
 
-	EPoll epoll{};
+	EPoll epoll;
 	for(result = results; result != NULL; result = result->ai_next) {
 		// Client socket setup
 		FileDescriptor client_socket{-1};
@@ -94,18 +94,10 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 	if(this->pImpl == nullptr) { throw std::runtime_error(std::format("Unable to connect to {}:{}", server_name, port)); }
 }
 
-StreamSocket::StreamSocket(StreamSocket &&other) {
-	FileDescriptor other_socketfd = std::move(other.pImpl->socketfd);
-	other.pImpl->epoll.untrack_input_edge_triggered(other_socketfd);
-	pImpl->epoll.track_input_edge_triggered(other_socketfd);
-	pImpl = std::make_unique<StreamSocketPrivate>(other_socketfd);
-}
+StreamSocket::StreamSocket(StreamSocket &&other) : pImpl{std::move(other.pImpl)} {}
 
 StreamSocket &StreamSocket::operator=(StreamSocket &&other) {
-	FileDescriptor other_socketfd = std::move(other.pImpl->socketfd);
-	other.pImpl->epoll.untrack_input_edge_triggered(other_socketfd);
-	pImpl->epoll.track_input_edge_triggered(other_socketfd);
-	pImpl = std::make_unique<StreamSocketPrivate>(other_socketfd);
+	if(this != &other) { this->pImpl = std::move(other.pImpl); }
 
 	return *this;
 }
@@ -167,7 +159,8 @@ bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) const {
 int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) const {
 	int64_t total_bytes_sent{0}, bytes_sent{0};
 	size_t	remaining_bytes{max_bytes_to_send};
-	while((bytes_sent = write(pImpl->socketfd(), buffer + total_bytes_sent, remaining_bytes)) > 0) {
+	int		socketfd = pImpl->socketfd();
+	while((bytes_sent = write(socketfd, buffer + total_bytes_sent, (max_bytes_to_send - static_cast<size_t>(total_bytes_sent)))) > 0) {
 		total_bytes_sent += bytes_sent;
 		remaining_bytes -= static_cast<size_t>(bytes_sent);
 

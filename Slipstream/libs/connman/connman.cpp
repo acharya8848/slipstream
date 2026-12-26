@@ -293,7 +293,7 @@ size_t ConnMan::get_connections_count() const { return pImpl->connections_count;
 
 bool ConnMan::is_io_thread_running() const { return pImpl->is_running; }
 
-void ConnMan::spin_io() {
+void ConnMan::start_io() {
 	// Make the call thread safe
 	if(pImpl->is_running.exchange(true, std::memory_order::acq_rel)) {
 		// Thread already active in another thread, bail out

@@ -10,6 +10,7 @@ include(GoogleTest)
 # ConnMan testing
 add_executable(connman_tests connman/tests.cpp)
 target_link_libraries(connman_tests PRIVATE os)
+target_link_libraries(connman_tests PRIVATE connman)
 target_link_libraries(connman_tests PRIVATE slipstreamdata)
 target_link_libraries(connman_tests PRIVATE slipstreamoptions)
 target_link_libraries(connman_tests PRIVATE GTest::gtest_main)

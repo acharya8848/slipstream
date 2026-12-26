@@ -5,13 +5,11 @@
 #include <thread>
 
 #include "connman/connman.hpp"
-#include "data/data.hpp"
 #include "logger/logger.hpp"
 #include "options/options.hpp"
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
 #include "slipstream/slipstream.hpp"
-#include "spsc_queue/spsc_queue.hpp"
 
 #define SLIPSTREAM_SERVER_NAME "slipstream_server"
 
@@ -32,8 +30,8 @@ struct SlipStream::SlipStreamPrivate {
 	spdlog::logger logger;
 
 	// Storage
-	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *order_entry_client_data_queue_ref{nullptr};
-	SPSCQueue<SlipStreamData::DataPacket, SlipStreamOptions::SPSCQueueBufferSize> *market_data_client_data_queue_ref{nullptr};
+	ClientReadWriteStorage order_entry_client_data{.read_storage = nullptr, .write_storage = nullptr};
+	ClientReadWriteStorage market_data_client_data{.read_storage = nullptr, .write_storage = nullptr};
 
 	// Default constructor
 	SlipStreamPrivate(std::string				   _md_host,
@@ -65,23 +63,23 @@ struct SlipStream::SlipStreamPrivate {
 		// Order Entry client setup
 		ServerSocket::getInstance().listen(oe_host, oe_port, [this](StreamSocket &&new_client) {
 			// If we're already connected, refuse the connection
-			if(this->order_entry_client_data_queue_ref != nullptr) {
+			if(this->order_entry_client_data.read_storage != nullptr) {
 				this->logger.warn("order entry client already connected; refusing new attempt;");
 				return;
 			}
 
-			this->order_entry_client_data_queue_ref = ConnMan::getInstance().register_client(std::move(new_client));
+			this->order_entry_client_data = ConnMan::getInstance().register_client(std::move(new_client));
 			this->logger.debug("handed new order entry client connection to connman");
 		});
 		// Market Data client setup
 		ServerSocket::getInstance().listen(md_host, md_port, [this](StreamSocket &&new_client) {
 			// Only a single market data client for the time being
-			if(this->market_data_client_data_queue_ref != nullptr) {
+			if(this->market_data_client_data.read_storage != nullptr) {
 				this->logger.warn("market data client already connected; refusing new attempt;");
 				return;
 			}
 
-			this->market_data_client_data_queue_ref = ConnMan::getInstance().register_client(std::move(new_client));
+			this->market_data_client_data = ConnMan::getInstance().register_client(std::move(new_client));
 			this->logger.debug("handed new market data client connection to connman");
 		});
 	}
@@ -100,15 +98,18 @@ struct SlipStream::SlipStreamPrivate {
 		logger.debug("Averaging Window:\t'{}ms'", vwap_window_ms);
 		logger.debug("BandBasis:\t\t'{}'", band_bps);
 
-		// Spin up connman IO thread
-		std::thread connman_io{[this]() {
+		// Start IO thread
+		std::jthread connman_io{[this]() {
 			std::ostringstream thread_id;
 			thread_id << std::this_thread::get_id();
 			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
-			ConnMan::getInstance().start_io_thread();
+			ConnMan::getInstance().start_io();
 		}};
 
 		logger.critical("Not Implemented yet!!");
+
+		// IO thread graceful stop signal
+		ConnMan::getInstance().stop_io_thread();
 	}
 
 	~SlipStreamPrivate() {}

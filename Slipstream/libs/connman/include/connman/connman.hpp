@@ -53,7 +53,7 @@ class ConnMan {
 	/**
 	 * Start the IO work
 	 */
-	void spin_io();
+	void start_io();
 
 	/**
 	 * Signal the IO thread to stop

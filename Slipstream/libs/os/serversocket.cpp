@@ -83,11 +83,12 @@ struct ServerSocket::ServerSocketPrivate {
 	 */
 	void start_listening() {
 		triggered_events.reserve(1);
+
 		// Go until told to stop
 		while(!stop) {
 			// Wait on input activity on server sockets
 			int ready_events_count = epoll.wait_many(1, triggered_events);
-			if(ready_events_count < 0) { continue; }
+			if(ready_events_count < 0) { std::this_thread::yield(); }
 
 			for(const int &ready_file_descriptor : triggered_events) {
 				// Accept all connections
