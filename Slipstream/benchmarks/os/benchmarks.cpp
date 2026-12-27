@@ -24,7 +24,7 @@ BENCHMARK(BM_SignalSender);
 static void BM_SocketReceive(benchmark::State &state) {
 	Pipe		   pipe;
 	FileDescriptor socket_read_fd{pipe.get_read_fd()()};
-	StreamSocket   socket(socket_read_fd);
+	StreamSocket   socket(std::move(socket_read_fd));
 	struct DataUnit {
 		uint64_t one{0};
 		uint64_t two{0};

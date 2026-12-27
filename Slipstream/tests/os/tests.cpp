@@ -98,7 +98,7 @@ TEST(OSTest, SocketRawReceive_NoInterrupt) {
 	// Setup
 	Pipe					 pipe;
 	FileDescriptor			 pipe_read_fd{pipe.get_read_fd()()};
-	StreamSocket			 socket(pipe_read_fd);
+	StreamSocket			 socket{std::move(pipe_read_fd)};
 	std::array<std::byte, 1> bytes;
 
 	// Execute
@@ -113,7 +113,7 @@ TEST(OSTest, SocketRawReceive_Interrupt) {
 	// Setup
 	Pipe					  pipe;
 	FileDescriptor			  pipe_read_fd{pipe.get_read_fd()()};
-	StreamSocket			  socket(pipe_read_fd);
+	StreamSocket			  socket{std::move(pipe_read_fd)};
 	std::array<std::byte, 64> bytes;
 
 	// Execute
@@ -158,7 +158,7 @@ TEST(OSTest, SocketRawSend_NoInterrupt) {
 	// Setup
 	Pipe					 pipe;
 	FileDescriptor			 pipe_write_fd{pipe.get_write_fd()()};
-	StreamSocket			 socket(pipe_write_fd);
+	StreamSocket			 socket{std::move(pipe_write_fd)};
 	std::array<std::byte, 1> bytes;
 
 	// Execute
@@ -173,7 +173,7 @@ TEST(OSTest, SocketRawSend_Interrupt) {
 	// Setup
 	Pipe					  pipe;
 	FileDescriptor			  pipe_write_fd{pipe.get_write_fd()()};
-	StreamSocket			  socket(pipe_write_fd);
+	StreamSocket			  socket{std::move(pipe_write_fd)};
 	std::array<std::byte, 64> bytes;
 
 	// Execute
@@ -207,7 +207,7 @@ TEST(OSTest, SocketUnitReceive) {
 	// Setup
 	Pipe		   pipe;
 	FileDescriptor pipe_read_fd{pipe.get_read_fd()()};
-	StreamSocket   socket(pipe_read_fd);
+	StreamSocket   socket{std::move(pipe_read_fd)};
 
 	struct DataUnit {
 		uint64_t one{0};
@@ -231,7 +231,7 @@ TEST(OSTest, SocketUnitReceive_MT) {
 	// Setup
 	Pipe		   pipe;
 	FileDescriptor pipe_read_fd{pipe.get_read_fd()()};
-	StreamSocket   socket(pipe_read_fd);
+	StreamSocket   socket{std::move(pipe_read_fd)};
 
 	struct DataUnit {
 		uint64_t one{0};
@@ -257,13 +257,13 @@ TEST(OSTest, ClientServerConnectionTest) {
 	// Setup + Execute
 	// Server setup
 	StreamSocket server_client_stream_socket;
-	EXPECT_TRUE(ServerSocket::getInstance().listen("3773", [&](StreamSocket &&client_stream_socket) {
+	EXPECT_TRUE(ServerSocket::getInstance().listen("1337", [&](StreamSocket &&client_stream_socket) {
 		// Move the socket into our local scope
 		server_client_stream_socket = std::move(client_stream_socket);
 	}));
 	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
-	StreamSocket stream_socket{"localhost", "3773"};
+	StreamSocket stream_socket{"localhost", "1337"};
 	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
@@ -275,11 +275,11 @@ TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 	// Setup + Execute
 	// Server setup
 	StreamSocket server_client_stream_socket;
-	ServerSocket::getInstance().listen("3774",
+	ServerSocket::getInstance().listen("1338",
 									   [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
 	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
-	StreamSocket client_socket{"localhost", "3774"};
+	StreamSocket client_socket{"localhost", "1338"};
 	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
@@ -295,11 +295,11 @@ TEST(OSTest, ClientServerCommunicationTest_NoInterrupt) {
 
 	// Execute
 	bool server_send_okay = server_client_stream_socket.send_one(data_orig);
+	EXPECT_TRUE(server_send_okay);
 	bool client_receive_okay = client_socket.recv_one(data_copy);
+	EXPECT_TRUE(client_receive_okay);
 
 	// Validate
-	EXPECT_TRUE(server_send_okay);
-	EXPECT_TRUE(client_receive_okay);
 	EXPECT_EQ(data_orig.one, data_copy.one);
 	EXPECT_EQ(data_orig.two, data_copy.two);
 	EXPECT_EQ(data_orig.three, data_copy.three);
@@ -311,11 +311,11 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	// Setup + Execute
 	// Server setup
 	StreamSocket server_client_stream_socket;
-	ServerSocket::getInstance().listen("3775",
+	ServerSocket::getInstance().listen("1339",
 									   [&](StreamSocket &&client_stream_socket) { server_client_stream_socket = std::move(client_stream_socket); });
 	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
-	StreamSocket client_socket{"localhost", "3775"};
+	StreamSocket client_socket{"localhost", "1339"};
 	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
@@ -336,20 +336,18 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 	// Receive in bulk
 	std::thread client_receive_thread([&]() {
 		// Receive everything written from the other end
-		client_receive_okay =
-			client_socket.recv_one(reinterpret_cast<std::byte *>(&data_copy),
-								   (sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+		client_receive_okay = client_socket.recv_one(reinterpret_cast<std::byte *>(&data_copy), sizeof(Data));
 	});
 	std::thread server_send_thread([&]() {
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
+		int64_t block_zero = server_client_stream_socket.send((reinterpret_cast<const std::byte *>(&data_orig) + 0 * 8), 8);
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
+		int64_t block_one = server_client_stream_socket.send((reinterpret_cast<const std::byte *>(&data_orig) + 1 * 8), 8);
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
+		int64_t block_two = server_client_stream_socket.send((reinterpret_cast<const std::byte *>(&data_orig) + 2 * 8), 8);
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay &= server_client_stream_socket.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
+		int64_t block_three = server_client_stream_socket.send((reinterpret_cast<const std::byte *>(&data_orig) + 3 * 8), 8);
+
+		server_send_okay = ((block_zero + block_one + block_two + block_three) >= 32);
 	});
 
 	server_send_thread.join();
@@ -368,16 +366,16 @@ TEST(OSTest, ClientServerCommunicationTest_Interrupt) {
 TEST(OSTest, MultiClientServerCommunicationTest_Interrupt) {
 	// Setup + Execute
 	// Server setup
-	StreamSocket server_client_stream_socket_3776;
-	StreamSocket server_client_stream_socket_3777;
+	StreamSocket server_client_stream_socket_first;
+	StreamSocket server_client_stream_socket_second;
 	ServerSocket::getInstance().listen(
-		"3776", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3776 = std::move(client_stream_socket); });
+		"1340", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_first = std::move(client_stream_socket); });
 	ServerSocket::getInstance().listen(
-		"3777", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_3777 = std::move(client_stream_socket); });
+		"1341", [&](StreamSocket &&client_stream_socket) { server_client_stream_socket_second = std::move(client_stream_socket); });
 	std::thread server_accept_thread{[&]() { ServerSocket::getInstance().start_listening(); }};
 	// Client setup
-	StreamSocket client_socket_3776{"localhost", "3776"};
-	StreamSocket client_socket_3777{"localhost", "3777"};
+	StreamSocket client_socket_first{"localhost", "1340"};
+	StreamSocket client_socket_second{"localhost", "1341"};
 	ServerSocket::getInstance().stop();
 	server_accept_thread.join();
 
@@ -389,58 +387,58 @@ TEST(OSTest, MultiClientServerCommunicationTest_Interrupt) {
 		uint8_t	 five;
 	};
 	Data data_orig{.one = 1, .two = 2, .three = 3, .four = 4, .five = 5};
-	Data data_copy_3776;
-	Data data_copy_3777;
+	Data data_copy_first;
+	Data data_copy_second;
 
 	// Execute
 	// Send each piece with a delay
-	bool server_send_okay_3776{true};
-	bool client_receive_okay_3776{false};
-	bool server_send_okay_3777{true};
-	bool client_receive_okay_3777{false};
+	bool server_send_okay_first{true};
+	bool client_receive_okay_first{false};
+	bool server_send_okay_second{true};
+	bool client_receive_okay_second{false};
 	// Receive in bulk
 	std::thread client_receive_thread([&]() {
 		// Receive everything written from the other end
-		client_receive_okay_3776 =
-			client_socket_3776.recv_one(reinterpret_cast<std::byte *>(&data_copy_3776),
-										(sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
-		client_receive_okay_3777 =
-			client_socket_3777.recv_one(reinterpret_cast<std::byte *>(&data_copy_3777),
-										(sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+		client_receive_okay_first =
+			client_socket_first.recv_one(reinterpret_cast<std::byte *>(&data_copy_first),
+										 (sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
+		client_receive_okay_second =
+			client_socket_second.recv_one(reinterpret_cast<std::byte *>(&data_copy_second),
+										  (sizeof(Data::one) + sizeof(Data::two) + sizeof(Data::three) + sizeof(Data::four) + sizeof(Data::five)));
 	});
 	std::thread server_send_thread([&]() {
-		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
-		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
+		server_send_okay_first &= server_client_stream_socket_first.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
+		server_send_okay_second &= server_client_stream_socket_second.send_one(reinterpret_cast<std::byte *>(&data_orig.one), sizeof(Data::one));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
-		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
+		server_send_okay_first &= server_client_stream_socket_first.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
+		server_send_okay_second &= server_client_stream_socket_second.send_one(reinterpret_cast<std::byte *>(&data_orig.two), sizeof(Data::two));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
-		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
+		server_send_okay_first &= server_client_stream_socket_first.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
+		server_send_okay_second &= server_client_stream_socket_second.send_one(reinterpret_cast<std::byte *>(&data_orig.three), sizeof(Data::three));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
-		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
+		server_send_okay_first &= server_client_stream_socket_first.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
+		server_send_okay_second &= server_client_stream_socket_second.send_one(reinterpret_cast<std::byte *>(&data_orig.four), sizeof(Data::four));
 		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		server_send_okay_3776 &= server_client_stream_socket_3776.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
-		server_send_okay_3777 &= server_client_stream_socket_3777.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
+		server_send_okay_first &= server_client_stream_socket_first.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
+		server_send_okay_second &= server_client_stream_socket_second.send_one(reinterpret_cast<std::byte *>(&data_orig.five), sizeof(Data::five));
 	});
 
 	server_send_thread.join();
 	client_receive_thread.join();
 
 	// Validate
-	EXPECT_TRUE(server_send_okay_3776);
-	EXPECT_TRUE(server_send_okay_3777);
-	EXPECT_TRUE(client_receive_okay_3776);
-	EXPECT_TRUE(client_receive_okay_3777);
-	EXPECT_EQ(data_orig.one, data_copy_3776.one);
-	EXPECT_EQ(data_orig.one, data_copy_3777.one);
-	EXPECT_EQ(data_orig.two, data_copy_3776.two);
-	EXPECT_EQ(data_orig.two, data_copy_3777.two);
-	EXPECT_EQ(data_orig.three, data_copy_3776.three);
-	EXPECT_EQ(data_orig.three, data_copy_3777.three);
-	EXPECT_EQ(data_orig.four, data_copy_3776.four);
-	EXPECT_EQ(data_orig.four, data_copy_3777.four);
-	EXPECT_EQ(data_orig.five, data_copy_3776.five);
-	EXPECT_EQ(data_orig.five, data_copy_3777.five);
+	EXPECT_TRUE(server_send_okay_first);
+	EXPECT_TRUE(server_send_okay_second);
+	EXPECT_TRUE(client_receive_okay_first);
+	EXPECT_TRUE(client_receive_okay_second);
+	EXPECT_EQ(data_orig.one, data_copy_first.one);
+	EXPECT_EQ(data_orig.one, data_copy_second.one);
+	EXPECT_EQ(data_orig.two, data_copy_first.two);
+	EXPECT_EQ(data_orig.two, data_copy_second.two);
+	EXPECT_EQ(data_orig.three, data_copy_first.three);
+	EXPECT_EQ(data_orig.three, data_copy_second.three);
+	EXPECT_EQ(data_orig.four, data_copy_first.four);
+	EXPECT_EQ(data_orig.four, data_copy_second.four);
+	EXPECT_EQ(data_orig.five, data_copy_first.five);
+	EXPECT_EQ(data_orig.five, data_copy_second.five);
 }

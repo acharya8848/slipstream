@@ -16,7 +16,7 @@ class StreamSocket {
 	 * Use the provided file descriptor as a connected socket
 	 * @param FileDescriptor the file descriptor corresponding to the underlying socket
 	 */
-	StreamSocket(FileDescriptor &);
+	StreamSocket(FileDescriptor &&);
 
 	/**
 	 * Connect to a server+port as a client

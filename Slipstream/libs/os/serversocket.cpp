@@ -1,3 +1,4 @@
+#include <atomic>
 #include <cerrno>
 #include <format>
 #include <functional>
@@ -19,7 +20,7 @@ extern "C" {
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
 
-// Maximum number of connection requests the server sockets can service
+// Maximum number of connection requests the server sockets can service simultaneously
 #define MAX_CONNECTION_QUEUE 8
 
 struct ServerSocket::ServerSocketPrivate {
@@ -54,6 +55,11 @@ struct ServerSocket::ServerSocketPrivate {
 	bool stop{false};
 
 	/**
+	 * Running signal
+	 */
+	std::atomic<bool> currently_listening{false};
+
+	/**
 	 * Default constructor
 	 */
 	ServerSocketPrivate() {}
@@ -82,13 +88,23 @@ struct ServerSocket::ServerSocketPrivate {
 	 * Listen and accept connections on the server socket until told to stop
 	 */
 	void start_listening() {
-		triggered_events.reserve(1);
+		// Only one instance ever
+		if(currently_listening.exchange(true, std::memory_order_acq_rel)) { return; }
 
 		// Go until told to stop
 		while(!stop) {
+			// Don't syscall if nothing is registered yet
+			if(client_callbacks.size() == 0) {
+				std::this_thread::yield();
+				continue;
+			}
+
 			// Wait on input activity on server sockets
 			int ready_events_count = epoll.wait_many(1, triggered_events);
-			if(ready_events_count < 0) { std::this_thread::yield(); }
+			if(ready_events_count <= 0) {
+				std::this_thread::yield();
+				continue;
+			}
 
 			for(const int &ready_file_descriptor : triggered_events) {
 				// Accept all connections
@@ -101,13 +117,14 @@ struct ServerSocket::ServerSocketPrivate {
 
 					// Create a stream socket and invoke the registered callback
 					FileDescriptor new_client_fd{client_socket};
-					StreamSocket   new_client{new_client_fd};
+					StreamSocket   new_client{std::move(new_client_fd)};
 					client_callbacks[ready_file_descriptor](std::move(new_client));
 				}
 			}
 		}
 
 		// Acknowledge the stop
+		currently_listening = false;
 		stop = false;
 	}
 
@@ -188,6 +205,8 @@ bool ServerSocket::listen(std::string host, std::string port, std::function<void
 }
 
 void ServerSocket::start_listening() { pImpl->start_listening(); }
+
+bool ServerSocket::is_listening() const { return pImpl->currently_listening; }
 
 void ServerSocket::stop() {
 	// Signal stop intent

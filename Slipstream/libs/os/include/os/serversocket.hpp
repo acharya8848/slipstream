@@ -56,6 +56,12 @@ class ServerSocket {
 	void start_listening();
 
 	/**
+	 * Check if the server is actively listening
+	 * @returns true if the server is actively listening, false otherwise
+	 */
+	bool is_listening() const;
+
+	/**
 	 * Stop signal (at most 1.5 ms acknowledgment time)
 	 */
 	void stop();

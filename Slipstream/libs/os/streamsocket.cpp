@@ -28,13 +28,12 @@ struct StreamSocket::StreamSocketPrivate {
 	 * Provided file descriptor will be in an invalid state after successful construction
 	 * @param sockfd The file descriptor of the socket to use for streaming
 	 */
-	StreamSocketPrivate(FileDescriptor &sockfd) {
+	StreamSocketPrivate(FileDescriptor &&sockfd) {
 		if(sockfd() != -1) {
 			if(!epoll.track_io_edge_triggered(sockfd)) {
 				throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
 			}
-			socketfd(sockfd());
-			sockfd(-1);
+			socketfd = std::move(sockfd);
 		}
 	}
 
@@ -46,9 +45,10 @@ struct StreamSocket::StreamSocketPrivate {
 
 StreamSocket::StreamSocket() {
 	FileDescriptor fd = FileDescriptor{-1};
-	pImpl = std::make_unique<StreamSocketPrivate>(fd);
+
+	pImpl = std::make_unique<StreamSocketPrivate>(std::move(fd));
 }
-StreamSocket::StreamSocket(FileDescriptor &socketfd) : pImpl{std::make_unique<StreamSocket::StreamSocketPrivate>(socketfd)} {}
+StreamSocket::StreamSocket(FileDescriptor &&socketfd) : pImpl{std::make_unique<StreamSocket::StreamSocketPrivate>(std::move(socketfd))} {}
 StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nullptr} {
 	// Some space
 	struct addrinfo hints, *results, *result;
@@ -83,7 +83,7 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 
 		if(connect_result < 0) { continue; }
 
-		pImpl = std::make_unique<StreamSocket::StreamSocketPrivate>(client_socket);
+		pImpl = std::make_unique<StreamSocket::StreamSocketPrivate>(std::move(client_socket));
 		break;
 	}
 
@@ -136,31 +136,25 @@ int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const {
 	return -1;
 }
 
-bool StreamSocket::recv_one(std::byte *here, uint64_t remaining_bytes) const {
+bool StreamSocket::recv_one(std::byte *here, uint64_t total_bytes_to_receive) const {
+	uint64_t bytes_read_total{0};
+	int64_t	 bytes_read{0};
+	bool	 all_done{false};
 	do {
-		// Read
-		int64_t read_this_turn = read(pImpl->socketfd(), here, remaining_bytes);
-		if(read_this_turn < 0) {
-			if(errno != EAGAIN && errno != EWOULDBLOCK) { break; }
-			// Nonblocking behavior handling
-			pImpl->epoll.wait(1);
-		} else if(read_this_turn == 0) {
-			// Peer closed the connection
-			break;
-		} else {
-			remaining_bytes -= static_cast<uint64_t>(read_this_turn);
-			here = reinterpret_cast<std::byte *>(reinterpret_cast<uint64_t>(here) + static_cast<uint64_t>(read_this_turn));
-		}
-	} while(remaining_bytes > 0);
+		if((bytes_read = recv(here + bytes_read_total, total_bytes_to_receive - bytes_read_total)) == -1) { return false; }
 
-	return (remaining_bytes <= 0);
+		bytes_read_total += static_cast<uint64_t>(bytes_read);
+
+		all_done = (bytes_read_total >= total_bytes_to_receive);
+	} while(!all_done);
+
+	return all_done;
 }
 
 int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) const {
 	int64_t total_bytes_sent{0}, bytes_sent{0};
 	size_t	remaining_bytes{max_bytes_to_send};
-	int		socketfd = pImpl->socketfd();
-	while((bytes_sent = write(socketfd, buffer + total_bytes_sent, (max_bytes_to_send - static_cast<size_t>(total_bytes_sent)))) > 0) {
+	while((bytes_sent = write(pImpl->socketfd(), buffer + total_bytes_sent, (max_bytes_to_send - static_cast<size_t>(total_bytes_sent)))) > 0) {
 		total_bytes_sent += bytes_sent;
 		remaining_bytes -= static_cast<size_t>(bytes_sent);
 
@@ -177,20 +171,19 @@ int64_t StreamSocket::send(const std::byte *buffer, size_t max_bytes_to_send) co
 	return -1;
 }
 
-bool StreamSocket::send_one(const std::byte *buffer, uint64_t remaining_bytes) const {
+bool StreamSocket::send_one(const std::byte *here, uint64_t total_bytes_to_send) const {
+	uint64_t bytes_sent_total{0};
+	int64_t	 bytes_sent{0};
+	bool	 all_done{false};
 	do {
-		// Write
-		int64_t written_this_turn{0};
-		if((written_this_turn = write(pImpl->socketfd(), buffer, remaining_bytes)) == -1) {
-			if(errno != EAGAIN || errno != EWOULDBLOCK) { break; }
-			pImpl->epoll.wait(1);
-		} else {
-			remaining_bytes -= static_cast<uint64_t>(written_this_turn);
-			buffer = reinterpret_cast<std::byte *>(reinterpret_cast<uint64_t>(buffer) + static_cast<uint64_t>(written_this_turn));
-		}
-	} while(remaining_bytes > 0);
+		if((bytes_sent = send(here + bytes_sent_total, total_bytes_to_send - bytes_sent_total)) == -1) { return false; }
 
-	return (remaining_bytes <= 0);
+		bytes_sent_total += static_cast<uint64_t>(bytes_sent);
+
+		all_done = (bytes_sent_total >= total_bytes_to_send);
+	} while(!all_done);
+
+	return all_done;
 }
 
 int StreamSocket::set_reusable(const FileDescriptor &fd) {
