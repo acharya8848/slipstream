@@ -14,6 +14,16 @@ extern "C" {
 #include "os/filedescriptor.hpp"
 
 /**
+ * Custom enumerated type for epoll operation types
+ */
+enum class EPollOperation : uint8_t { Add = EPOLL_CTL_ADD, Delete = EPOLL_CTL_DEL, Modify = EPOLL_CTL_MOD };
+
+/**
+ * Custom enumerated type for epoll trigger types
+ */
+enum class EPollTrigger : uint8_t { Input = EPOLLIN, Output = EPOLLOUT, InOut = EPOLLIN | EPOLLOUT };
+
+/**
  * Thin abstraction over an epoll instance
  */
 struct EPoll::EPollPrivate {
@@ -36,15 +46,20 @@ struct EPoll::EPollPrivate {
 	/**
 	 * Thin wrapper over epoll_ctl
 	 */
-	bool ctl(int op, const FileDescriptor &fd_to_track, uint32_t fd_triggers) {
-		ev.events = fd_triggers;
-		ev.data.fd = fd_to_track();
-		if(epoll_ctl(epoll_fd(), op, fd_to_track(), &ev) == -1) {
-			return false;
-		} else {
-			tracked_fds_count++;
-			return true;
+	bool ctl_et(EPollOperation &op, const FileDescriptor &subject_fd, EPollTrigger &fd_triggers) {
+		ev.events = static_cast<uint32_t>(fd_triggers) | EPOLLET;
+		ev.data.fd = subject_fd();
+
+		if(epoll_ctl(epoll_fd(), static_cast<int>(op), subject_fd(), &ev) == -1) { return false; }
+
+		// Book-keeping
+		switch(op) {
+			case EPollOperation::Add: tracked_fds_count++; break;
+			case EPollOperation::Delete: tracked_fds_count--; break;
+			default: break;
 		}
+
+		return true;
 	}
 
 	EPollPrivate() {
@@ -68,20 +83,30 @@ EPoll &EPoll::operator=(EPoll &&other) {
 const FileDescriptor &EPoll::get_epoll_fd() const noexcept { return pImpl->epoll_fd; }
 
 bool EPoll::track_input_edge_triggered(const FileDescriptor &fd_to_track) noexcept {
-	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, EPOLLIN | EPOLLET);
+	EPollOperation operation = EPollOperation::Add;
+	EPollTrigger   trigger = EPollTrigger::Input;
+	return pImpl->ctl_et(operation, fd_to_track, trigger);
 }
 
 bool EPoll::untrack_input_edge_triggered(const FileDescriptor &fd_to_untrack) noexcept {
-	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, EPOLLIN | EPOLLET);
+	EPollOperation operation = EPollOperation::Delete;
+	EPollTrigger   trigger = EPollTrigger::Input;
+	return pImpl->ctl_et(operation, fd_to_untrack, trigger);
 }
 
 bool EPoll::track_io_edge_triggered(const FileDescriptor &fd_to_track) noexcept {
-	return pImpl->ctl(EPOLL_CTL_ADD, fd_to_track, EPOLLIN | EPOLLOUT | EPOLLET);
+	EPollOperation operation = EPollOperation::Add;
+	EPollTrigger   trigger = EPollTrigger::InOut;
+	return pImpl->ctl_et(operation, fd_to_track, trigger);
 }
 
 bool EPoll::untrack_io_edge_triggered(const FileDescriptor &fd_to_untrack) noexcept {
-	return pImpl->ctl(EPOLL_CTL_DEL, fd_to_untrack, EPOLLIN | EPOLLOUT | EPOLLET);
+	EPollOperation operation = EPollOperation::Delete;
+	EPollTrigger   trigger = EPollTrigger::InOut;
+	return pImpl->ctl_et(operation, fd_to_untrack, trigger);
 }
+
+size_t EPoll::tracked_fds_count() const noexcept { return pImpl->tracked_fds_count.load(); }
 
 bool EPoll::is_valid() const noexcept { return (pImpl->epoll_fd() != -1); }
 

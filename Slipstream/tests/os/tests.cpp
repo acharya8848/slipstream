@@ -65,6 +65,7 @@ TEST(OSTest, EPollTracking) {
 
 	// Execute
 	epoll.track_input_edge_triggered(pipe.get_read_fd());
+	ASSERT_EQ(epoll.tracked_fds_count(), 1);
 	std::thread child_thread([&]() { ready = epoll.wait(10); });
 	pipe.push(&byte, 1);
 	child_thread.join();
@@ -82,7 +83,9 @@ TEST(OSTest, EPollUnTracking) {
 
 	// Execute
 	epoll.track_input_edge_triggered(pipe.get_read_fd());
+	ASSERT_EQ(epoll.tracked_fds_count(), 1);
 	epoll.untrack_input_edge_triggered(pipe.get_read_fd());
+	ASSERT_EQ(epoll.tracked_fds_count(), 0);
 	std::thread child_thread([&]() { ready = epoll.wait(10); });
 	pipe.push(&byte, 1);
 	child_thread.join();

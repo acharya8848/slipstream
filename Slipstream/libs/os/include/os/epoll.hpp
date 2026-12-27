@@ -64,6 +64,11 @@ class EPoll {
 	bool untrack_io_edge_triggered(const FileDescriptor &) noexcept;
 
 	/**
+	 * Retrieve the number of fds this instance is tracking
+	 */
+	size_t tracked_fds_count() const noexcept;
+
+	/**
 	 * Wait for data to be available in one of the tracked inputs
 	 * When used with an instance tracking multiple inputs, any one of them can be returned randomly
 	 * @param int Timeout in number of milliseconds to wait for (-1 waits forever
