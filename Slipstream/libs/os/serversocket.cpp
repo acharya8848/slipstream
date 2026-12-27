@@ -35,16 +35,6 @@ struct ServerSocket::ServerSocketPrivate {
 	EPoll epoll{};
 
 	/**
-	 * Address of the most recent stream socket connection
-	 */
-	struct sockaddr client_address;
-
-	/**
-	 * Data length for the address of the most recent stream socket connection
-	 */
-	socklen_t client_address_length;
-
-	/**
 	 * Storage to retrieve the file descriptors that are ready for some processing
 	 */
 	std::vector<int> triggered_events;
@@ -110,10 +100,7 @@ struct ServerSocket::ServerSocketPrivate {
 				// Accept all connections
 				while(true) {
 					int client_socket{-1};
-					if((client_socket = accept4(ready_file_descriptor, &client_address, &client_address_length, SOCK_NONBLOCK | SOCK_CLOEXEC)) ==
-					   -1) {
-						break;
-					}
+					if((client_socket = accept4(ready_file_descriptor, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC)) == -1) { break; }
 
 					// Create a stream socket and invoke the registered callback
 					FileDescriptor new_client_fd{client_socket};
