@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 
 #include "data/data.hpp"
@@ -32,10 +33,14 @@ class SPSCQueue {
 
 		// Preserve read and write head positions
 		read_head = other.read_head;
+		read_light = other.read_light;
 		write_head = other.write_head;
+		write_light = other.write_light;
 
 		// Preserve queue data
 		for(std::size_t i = 0; i < N; i++) { circular_buffer[i] = other.circular_buffer[i]; }
+
+		return *this;
 	}
 
 	/**
@@ -72,7 +77,7 @@ class SPSCQueue {
 		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
 
 		// Signal availability
-		if(read_waiting) { write_to_read_signal.send_ready(); }
+		if(read_waiting.exchange(false, std::memory_order::acq_rel)) { write_to_read_signal.send_ready(); }
 	}
 
 	// TODO: Create something similar to std::vector<T>::emplace_back for practice
@@ -86,7 +91,13 @@ class SPSCQueue {
 	 * Check if we can start reading data
 	 * @returns true if reading is permitted, false otherwise
 	 */
-	inline bool read_ready() const { return ((read_head != write_head) || !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light))); }
+	inline bool read_ready() const {
+		// bool heads_overlap = (read_head != write_head);
+		// bool cycles_overlap = static_cast<bool>(read_light) ^ static_cast<bool>(write_light);
+		// return (heads_overlap || !cycles_overlap);
+
+		return ((read_head != write_head) || !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light)));
+	}
 
 	/**
 	 * Block until we're ready to read new data from the queue
@@ -97,7 +108,6 @@ class SPSCQueue {
 		if(!read_ready()) {
 			read_waiting = true;
 			write_to_read_signal.wait_ready(timeout);
-			read_waiting = false;
 		}
 	}
 
@@ -111,17 +121,35 @@ class SPSCQueue {
 	 * Does not check if it is permissible to do this
 	 */
 	void push_read_forward() {
-		write_head = (write_head + 1) % N;
-		if(write_head == 0) { write_light = static_cast<bool>(write_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
+		read_head = (read_head + 1) % N;
+		if(read_head == 0) { read_light = static_cast<bool>(read_light) ? SlipStreamData::Light::Green : SlipStreamData::Light::Red; }
 
 		// Singal data availability
-		if(read_waiting) { write_to_read_signal.send_ready(); }
+		if(write_waiting.exchange(false, std::memory_order::acq_rel)) { read_to_write_signal.send_ready(); }
 	}
 
 	/**
 	 * Reference to the element at the read head
 	 */
 	const E &peek_read() const { return circular_buffer[read_head]; }
+
+	/**
+	 * Resets the queue as if it were just created.
+	 * Nothing needs to be waiting to either read or write to the queue
+	 * for this to succeed.
+	 *
+	 * @returns true if reset happened, false otherwise
+	 */
+	bool reset() {
+		if(read_waiting || write_waiting) { return false; }
+
+		write_head = 0;
+		write_light = SlipStreamData::Light::Green;
+		read_head = 0;
+		read_light = SlipStreamData::Light::Red;
+
+		return true;
+	}
 
   private:
 	/**
@@ -148,7 +176,7 @@ class SPSCQueue {
 	/**
 	 * If a read is waiting for data to come in, this will be set
 	 */
-	bool read_waiting{false};
+	std::atomic<bool> read_waiting{false};
 
 	/**
 	 * Position for the write head on the circular buffer
@@ -163,5 +191,5 @@ class SPSCQueue {
 	/**
 	 * If the write is waiting for a spot to write things to, this will be set
 	 */
-	bool write_waiting{false};
+	std::atomic<bool> write_waiting{false};
 };
