@@ -1,5 +1,6 @@
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <cstddef>
 #include <map>
 #include <memory>
@@ -86,7 +87,7 @@ bool write_client_data(ClientControlBlock &streamsocket_control_block, const std
 	}
 
 	// Increment written bytes count
-	streamsocket_control_block.read_bytes_counter += static_cast<size_t>(sent_bytes_in_turn);
+	streamsocket_control_block.write_bytes_counter += static_cast<size_t>(sent_bytes_in_turn);
 
 	// If we've written the full packet, return true
 	return (streamsocket_control_block.write_bytes_counter >= BytesToFill ? true : false);
@@ -100,15 +101,19 @@ struct ConnMan::ConnManPrivate {
 	// Type aliases
 	using FrameHeaderArray = std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>;
 	using DataQueueArray = std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients>;
+	using ControlBlockMap = std::map<int, ClientControlBlock>;
 
 	// Private fields
-	std::map<int, ClientControlBlock> raw_socket_to_control_block;
-	std::vector<size_t>				  storage_locations;
-	std::mutex						  storage_locations_lock;
-	EPoll							  epoll{};
-	std::atomic<size_t>				  connections_count{0};
-	std::atomic<bool>				  is_running{false};
-	bool							  stop{false};
+	ControlBlockMap		raw_socket_to_control_block;
+	std::vector<size_t> storage_locations;
+	std::mutex			storage_locations_lock;
+	EPoll				epoll{};
+	std::atomic<size_t> connections_count{0};
+	std::atomic<bool>	is_running{false};
+	bool				stop{false};
+
+	// A collection of connections to drop
+	std::vector<int> connections_to_drop;
 
 	// Clients storage pointers
 	FrameHeaderArray *_client_read_headers;
@@ -123,22 +128,39 @@ struct ConnMan::ConnManPrivate {
 	 * Client disconnect helper
 	 * @param socket_control_block_itr the iterator into the location within the control block map (will be invalidated)
 	 */
-	void disconnect(std::map<int, ClientControlBlock>::iterator &socket_control_block_itr) {
+	void disconnect(ControlBlockMap::iterator &&socket_control_block_itr) {
 		// Copy the storage location from the control block
 		size_t storage_space_location = socket_control_block_itr->second.storage_space_location;
 
 		epoll.untrack_io_edge_triggered(socket_control_block_itr->second.client.get_fd()); // Ask epoll to not watch the fd anymore
 		std::lock_guard<std::mutex> storage_locations_guard(storage_locations_lock);
+		connections_count--;
 		raw_socket_to_control_block.erase(socket_control_block_itr); // Erase control block
 		storage_locations.push_back(storage_space_location);		 // Mark the current storage location as available
 	}
 
 	/**
-	 * IO processing helper
+	 * Client storage location computation helpers
+	 */
+	inline SlipStreamData::FrameHeader *get_client_read_header(size_t &storage_space_offset) {
+		return &((*_client_read_headers)[storage_space_offset]);
+	}
+	inline ClientReadWriteStorage::FastQueue *get_client_read_storage(size_t &storage_space_offset) {
+		return &((*_client_read_data)[storage_space_offset]);
+	}
+	inline SlipStreamData::FrameHeader *get_client_write_header(size_t &storage_space_offset) {
+		return &((*_client_write_headers)[storage_space_offset]);
+	}
+	inline ClientReadWriteStorage::FastQueue *get_client_write_storage(size_t &storage_space_offset) {
+		return &((*_client_write_data)[storage_space_offset]);
+	}
+
+	/**
+	 * Read IO processing helper
 	 * @param ready_raw_fds array containing the fds to loop over
 	 * @param ready_count count of ready file descriptors (0 to ready_count will be looped over)
 	 */
-	void process_io(std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> &ready_raw_fds, int &ready_count) {
+	void process_read_io(std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> &ready_raw_fds, int &ready_count) {
 		// Loop over ready clients
 		for(size_t ready_index = 0; ready_index < static_cast<size_t>(ready_count); ready_index++) {
 			// Find the corresponding socket control block
@@ -147,10 +169,8 @@ struct ConnMan::ConnManPrivate {
 			ClientControlBlock &socket_control_block = socket_control_block_itr->second;
 
 			// Compute data storage location for this client
-			auto client_read_header = &((*_client_read_headers)[socket_control_block.storage_space_location]);
-			auto client_read_storage = &((*_client_read_data)[socket_control_block.storage_space_location]);
-			auto client_write_header = &((*_client_write_headers)[socket_control_block.storage_space_location]);
-			auto client_write_storage = &((*_client_write_data)[socket_control_block.storage_space_location]);
+			auto client_read_header = get_client_read_header(socket_control_block.storage_space_location);
+			auto client_read_storage = get_client_read_storage(socket_control_block.storage_space_location);
 
 			// Read
 			if(socket_control_block.read_light == SlipStreamData::Light::Green) {
@@ -160,7 +180,8 @@ struct ConnMan::ConnManPrivate {
 					socket_control_block.read_light = SlipStreamData::Light::Red; // Flip to reading data
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
-					disconnect(socket_control_block_itr);
+					logger.error("error reading header from socket '{}';", socket_control_block.client.get_fd()());
+					disconnect(std::move(socket_control_block_itr));
 					continue;
 				}
 			} else if(socket_control_block.read_light == SlipStreamData::Light::Red) {
@@ -172,56 +193,94 @@ struct ConnMan::ConnManPrivate {
 					client_read_storage->push_write_forward();
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
-					disconnect(socket_control_block_itr);
+					logger.error("error reading data from socket '{}';", socket_control_block.client.get_fd()());
+					disconnect(std::move(socket_control_block_itr));
 					continue;
 				}
 			}
+		}
+	}
+
+	/**
+	 * Write IO processing helper
+	 */
+	void process_write_io() {
+		// Clear drop tracking vector
+		connections_to_drop.clear();
+
+		// Loop over all tracked sockets writing to ones where we have the data
+		for(size_t i = 0; i < connections_count; i++) {
+			// Current client
+			auto socket_control_block_itr = raw_socket_to_control_block.begin();
+			for(size_t j = 0; j < i; j++) { socket_control_block_itr++; }
+			ClientControlBlock &socket_control_block = socket_control_block_itr->second;
+
+			// Compute data storage location for this client
+			auto client_write_header = get_client_write_header(socket_control_block.storage_space_location);
+			auto client_write_storage = get_client_write_storage(socket_control_block.storage_space_location);
 
 			// Write (if there's data waiting for that)
 			if(!client_write_storage->read_ready()) { continue; }
 			if(!socket_control_block.header_created) {
 				client_write_header->msg_type = client_write_storage->peek_read().data_type;
 				switch(client_write_header->msg_type) {
-					case SlipStreamData::MessageType::Trade: client_write_header->body_len = static_cast<uint16_t>(SlipStreamData::TradeSize); break;
-					case SlipStreamData::MessageType::ExecReport:
-						client_write_header->body_len = static_cast<uint16_t>(SlipStreamData::ExecReportSize);
-						break;
-					case SlipStreamData::MessageType::HeartBeat:
-						client_write_header->body_len = static_cast<uint16_t>(SlipStreamData::HeartBeatSize);
-						break;
-					case SlipStreamData::MessageType::SessionControl:
-						client_write_header->body_len = static_cast<uint16_t>(SlipStreamData::SessionControlSize);
-						break;
-					case SlipStreamData::MessageType::Quote: client_write_header->body_len = static_cast<uint16_t>(SlipStreamData::QuoteSize); break;
-					case SlipStreamData::MessageType::None: client_write_header->body_len = 0; break;
+					case SlipStreamData::MessageType::Trade: client_write_header->body_len = sizeof(SlipStreamData::Trade); break;
+					case SlipStreamData::MessageType::ExecReport: client_write_header->body_len = sizeof(SlipStreamData::ExecReport); break;
+					case SlipStreamData::MessageType::HeartBeat: client_write_header->body_len = sizeof(SlipStreamData::HeartBeat); break;
+					case SlipStreamData::MessageType::SessionControl: client_write_header->body_len = sizeof(SlipStreamData::SessionControl); break;
+					case SlipStreamData::MessageType::Quote: client_write_header->body_len = sizeof(SlipStreamData::Quote); break;
+					default: client_write_header->body_len = 0; break;
 				}
 				client_write_header->version = 1;
-				socket_control_block.header_created = !socket_control_block.header_created;
+				socket_control_block.header_created = true;
 				socket_control_block.write_light = SlipStreamData::Light::Green;
 			}
-			if(socket_control_block.read_light == SlipStreamData::Light::Green) {
+			if(socket_control_block.write_light == SlipStreamData::Light::Green) {
 				// Header
-				if(write_client_data(socket_control_block, reinterpret_cast<std::byte *>(client_write_header), sizeof(SlipStreamData::FrameHeader))) {
+				if(write_client_data(
+					   socket_control_block, reinterpret_cast<const std::byte *>(client_write_header), sizeof(SlipStreamData::FrameHeader))) {
 					socket_control_block.write_bytes_counter = 0;
 					socket_control_block.write_light = SlipStreamData::Light::Red;
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
-					disconnect(socket_control_block_itr);
+					logger.error("error writing header to socket '{}';", socket_control_block.client.get_fd()());
+					connections_to_drop.push_back(socket_control_block_itr->first);
 					continue;
 				}
 			} else if(socket_control_block.write_light == SlipStreamData::Light::Red) {
 				// Message
+				// Line 220 assumes the union is the first memeber of the SlipStreamData::DataPacketWithType
 				if(write_client_data(socket_control_block, client_write_storage->raw_read_location(), client_write_header->body_len)) {
-					socket_control_block.read_bytes_counter = 0;
-					socket_control_block.read_light = SlipStreamData::Light::Green;
-					client_read_storage->push_write_forward();
-					socket_control_block.header_created = !socket_control_block.header_created;
+					socket_control_block.write_bytes_counter = 0;
+					socket_control_block.write_light = SlipStreamData::Light::Green;
+					client_write_storage->push_read_forward();
+					socket_control_block.header_created = false;
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
-					disconnect(socket_control_block_itr);
+					logger.error("error writing data to socket '{}';", socket_control_block.client.get_fd()());
+					connections_to_drop.push_back(socket_control_block_itr->first);
 					continue;
 				}
 			}
+		}
+
+		// Drop errored out connections
+		if(connections_to_drop.size() == 0) { return; }
+		for(auto &socket_to_drop : connections_to_drop) {
+			auto socket_control_block_itr = raw_socket_to_control_block.find(socket_to_drop);
+			if(socket_control_block_itr == raw_socket_to_control_block.end()) { continue; }
+
+			disconnect(std::move(socket_control_block_itr));
+		}
+	}
+
+	void refresh_fd_array(std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> &fd_array) {
+		if(raw_socket_to_control_block.size() == 0) { return; }
+
+		size_t i{0};
+		for(auto &socket_control_block_pair : raw_socket_to_control_block) {
+			fd_array[i](socket_control_block_pair.first);
+			i++;
 		}
 	}
 
@@ -237,6 +296,7 @@ struct ConnMan::ConnManPrivate {
 		logger{SlipStreamLogger::Logger::getInstance().new_logger(CONNMAN_NAME)} {
 
 		// Initialize the storage locations vector
+		connections_to_drop.reserve(SlipStreamOptions::ConnManMaxClients + 1);
 		storage_locations.reserve(SlipStreamOptions::ConnManMaxClients + 1);
 		for(size_t i = 0; i < SlipStreamOptions::ConnManMaxClients; i++) { storage_locations.push_back(i); }
 	}
@@ -254,14 +314,15 @@ ClientReadWriteStorage ConnMan::register_client(StreamSocket &&client) {
 	ClientReadWriteStorage storage{.read_storage = nullptr, .write_storage = nullptr};
 
 	int raw_client_socket = client.get_fd()();
-	pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
 	if(!pImpl->epoll.track_io_edge_triggered(client.get_fd())) {
+		pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
 		pImpl->logger.error("incoming client connection from socket '{}' cannot be tracked via epoll;", raw_client_socket);
 		return storage;
 	}
 
 	// Client storage offset
 	if(pImpl->storage_locations.empty()) {
+		pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
 		pImpl->logger.error(
 			"connman at connection limit of '{}'; refusing new client request from socket '{}';", pImpl->connections_count.load(), raw_client_socket);
 		return storage;
@@ -270,7 +331,6 @@ ClientReadWriteStorage ConnMan::register_client(StreamSocket &&client) {
 	size_t storage_space_location = *pImpl->storage_locations.rbegin();
 	pImpl->storage_locations.pop_back();
 	pImpl->storage_locations_lock.unlock();
-	pImpl->logger.info("new client storage offset '{}';", storage_space_location);
 
 	// Register incoming client with a control block of its own
 	pImpl->raw_socket_to_control_block[raw_client_socket] = ClientControlBlock{.client = std::move(client),
@@ -289,9 +349,14 @@ ClientReadWriteStorage ConnMan::register_client(StreamSocket &&client) {
 	// Track the new client with epoll
 	pImpl->logger.info("connman now handling '{}' clients;", ++pImpl->connections_count);
 
-	// Storage setup and return
+	// Storage setup
 	storage.read_storage = &client_read_data[storage_space_location];
 	storage.write_storage = &client_write_data[storage_space_location];
+
+	// Reset storage set
+	storage.read_storage->reset();
+	storage.write_storage->reset();
+
 	return storage;
 }
 
@@ -327,22 +392,20 @@ void ConnMan::start_io() {
 			continue;
 		}
 
-		// Wait for events
-		int ready_count = pImpl->epoll.wait_many(1, ready_raw_fds);
-		if(ready_count <= 0) {
-			std::this_thread::yield();
-			continue;
-		}
+		// Wait for and process read events
+		int read_ready_count = pImpl->epoll.wait_many(1, ready_raw_fds);
+		if(read_ready_count > 0) { pImpl->process_read_io(ready_raw_fds, read_ready_count); }
 
-		// Process ready events
-		pImpl->process_io(ready_raw_fds, ready_count);
+		// Writes
+		pImpl->process_write_io();
 	}
 
 	// Ensure we don't close any active descriptors
 	for(auto &fd : ready_raw_fds) { fd(-1); }
 
-	// We are no longer running
+	// Acknowledge the stop
 	pImpl->is_running = false;
+	pImpl->stop = false;
 }
 
 void ConnMan::stop_io_thread() { pImpl->stop = true; }
