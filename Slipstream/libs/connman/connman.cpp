@@ -1,6 +1,5 @@
 #include <array>
 #include <atomic>
-#include <cerrno>
 #include <cstddef>
 #include <map>
 #include <memory>

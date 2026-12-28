@@ -61,7 +61,7 @@ struct SlipStream::SlipStreamPrivate {
 
 		// Set up the new client handlers
 		// Order Entry client setup
-		ServerSocket::getInstance().listen(oe_host, oe_port, [this](StreamSocket &&new_client) {
+		Server::getInstance().listen(oe_host, oe_port, [this](StreamSocket &&new_client) {
 			// If we're already connected, refuse the connection
 			if(this->order_entry_client_data.read_storage != nullptr) {
 				this->logger.warn("order entry client already connected; refusing new attempt;");
@@ -72,7 +72,7 @@ struct SlipStream::SlipStreamPrivate {
 			this->logger.debug("handed new order entry client connection to connman");
 		});
 		// Market Data client setup
-		ServerSocket::getInstance().listen(md_host, md_port, [this](StreamSocket &&new_client) {
+		Server::getInstance().listen(md_host, md_port, [this](StreamSocket &&new_client) {
 			// Only a single market data client for the time being
 			if(this->market_data_client_data.read_storage != nullptr) {
 				this->logger.warn("market data client already connected; refusing new attempt;");

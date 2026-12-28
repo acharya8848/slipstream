@@ -23,7 +23,7 @@ extern "C" {
 // Maximum number of connection requests the server sockets can service simultaneously
 #define MAX_CONNECTION_QUEUE 8
 
-struct ServerSocket::ServerSocketPrivate {
+struct Server::ServerSocketPrivate {
 	/**
 	 * The underlying socket file descriptor
 	 */
@@ -66,10 +66,7 @@ struct ServerSocket::ServerSocketPrivate {
 		}
 
 		// Register new connection callback for this socket
-		// WARNING: Unsure if the server_fd is moved into the map or copied.
-		//			If it is copied, the server file descriptor will be closed immediately after return!!
 		client_callbacks[server_fd()] = new_client_handler;
-
 		// Don't let the destructor close the file descriptor
 		server_fd(-1);
 	}
@@ -172,30 +169,30 @@ struct ServerSocket::ServerSocketPrivate {
 	}
 };
 
-ServerSocket::ServerSocket() : pImpl{std::make_unique<ServerSocketPrivate>()} {}
-ServerSocket::~ServerSocket() {}
+Server::Server() : pImpl{std::make_unique<ServerSocketPrivate>()} {}
+Server::~Server() {}
 
-ServerSocket::ServerSocket(ServerSocket &&other) : pImpl{std::move(other.pImpl)} {}
-ServerSocket &ServerSocket::operator=(ServerSocket &&other) {
+Server::Server(Server &&other) : pImpl{std::move(other.pImpl)} {}
+Server &Server::operator=(Server &&other) {
 	if(this != &other) { pImpl = std::move(other.pImpl); }
 
 	return *this;
 }
 
-bool ServerSocket::listen(std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
+bool Server::listen(std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
 	return pImpl->listen(NULL, port.c_str(), new_client_handler);
 }
 
-bool ServerSocket::listen(std::string host, std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
+bool Server::listen(std::string host, std::string port, std::function<void(StreamSocket &&)> new_client_handler) {
 	if(host.empty()) { return pImpl->listen(NULL, port.c_str(), new_client_handler); }
 	return pImpl->listen(host.c_str(), port.c_str(), new_client_handler);
 }
 
-void ServerSocket::start_listening() { pImpl->start_listening(); }
+void Server::start_listening() { pImpl->start_listening(); }
 
-bool ServerSocket::is_listening() const { return pImpl->currently_listening; }
+bool Server::is_listening() const { return pImpl->currently_listening; }
 
-void ServerSocket::stop() {
+void Server::stop() {
 	// Signal stop intent
 	pImpl->stop = true;
 

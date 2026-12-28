@@ -89,7 +89,7 @@ TEST(ConnMan, ConnManGoStopGo) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread_tmp{[&]() { connman.start_io(); }};
 	while(!connman.is_io_thread_running()) { std::this_thread::yield(); }
@@ -129,7 +129,7 @@ TEST(ConnMan, SingleClient_ServerRead_ClientWrite_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
@@ -164,7 +164,7 @@ TEST(ConnMan, SingleClient_ServerWrite_ClientRead_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
@@ -200,7 +200,7 @@ TEST(ConnMan, MultipleClients_ServerRead_ClientWrite_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
@@ -251,7 +251,7 @@ TEST(ConnMan, MultipleClients_ServerWrite_ClientRead_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the server listening thread
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
@@ -302,7 +302,7 @@ TEST(ConnMan, MultipleClients_ServerReadWrite_ClientWriteRead_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
@@ -366,7 +366,7 @@ TEST(ConnMan, MultipleClients_MixedReadWrite_NoInterrupt) {
 	// Setup
 	// References to instances for easier access
 	ConnMan		 &connman = ConnMan::getInstance();
-	ServerSocket &global_server = ServerSocket::getInstance();
+	Server &global_server = Server::getInstance();
 	// Start the IO thread
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};

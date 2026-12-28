@@ -9,13 +9,13 @@
 /**
  * Use this as a singleton object across slipstream
  */
-class ServerSocket {
+class Server {
   public:
 	/**
 	 * Retrieve the singleton instance
 	 */
-	static ServerSocket &getInstance() {
-		static ServerSocket obj;
+	static Server &getInstance() {
+		static Server obj;
 		return obj;
 	}
 
@@ -23,13 +23,13 @@ class ServerSocket {
 	/**
 	 * Default destructor
 	 */
-	~ServerSocket();
+	~Server();
 
 	/**
 	 * Move semantics
 	 */
-	ServerSocket(ServerSocket &&);
-	ServerSocket &operator=(ServerSocket &&);
+	Server(Server &&);
+	Server &operator=(Server &&);
 
 	/**
 	 * Register a new server that listens for incoming connection requests
@@ -70,7 +70,7 @@ class ServerSocket {
 	/**
 	 * Default constructor
 	 */
-	ServerSocket();
+	Server();
 
 	// Hide OS interactions
 	struct ServerSocketPrivate;
