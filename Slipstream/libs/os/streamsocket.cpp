@@ -113,7 +113,7 @@ const FileDescriptor &StreamSocket::get_fd() const { return pImpl->socketfd; }
 
 void StreamSocket::io_wait(int &timeout) { pImpl->epoll.wait(timeout); }
 
-int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const {
+int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) {
 	int64_t total_bytes_read{0}, bytes_read{0};
 	size_t	remaining_bytes{max_bytes_to_read};
 	while((bytes_read = read(pImpl->socketfd(), buffer + total_bytes_read, (max_bytes_to_read - static_cast<size_t>(total_bytes_read)))) > 0) {
@@ -136,7 +136,7 @@ int64_t StreamSocket::recv(std::byte *buffer, size_t max_bytes_to_read) const {
 	return -1;
 }
 
-bool StreamSocket::recv_one(std::byte *here, uint64_t total_bytes_to_receive) const {
+bool StreamSocket::recv_one(std::byte *here, uint64_t total_bytes_to_receive) {
 	uint64_t bytes_read_total{0};
 	int64_t	 bytes_read{0};
 	bool	 all_done{false};

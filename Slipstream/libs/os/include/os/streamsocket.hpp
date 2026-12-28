@@ -68,7 +68,7 @@ class StreamSocket {
 	 * @param max_bytes_to_read The max number of bytes to be read
 	 * @returns Number of bytes that were read
 	 */
-	int64_t recv(std::byte *, size_t) const;
+	int64_t recv(std::byte *, size_t);
 
 	/**
 	 * Read data for one packet
@@ -80,7 +80,7 @@ class StreamSocket {
 	 * @returns false if the connection was disrupted, true otherwise
 	 */
 	template <typename T>
-	bool recv_one(T &data_packet) const {
+	bool recv_one(T &data_packet) {
 		return recv_one(reinterpret_cast<std::byte *>(&data_packet), sizeof(T));
 	}
 
@@ -90,7 +90,7 @@ class StreamSocket {
 	 * @param uint64_t size of the buffer in bytes
 	 * @returns True if the buffer was successfully filled, false otherwise
 	 */
-	bool recv_one(std::byte *, uint64_t) const;
+	bool recv_one(std::byte *, uint64_t);
 
 	/**
 	 * Raw write bytes from the given buffer to the socket until we can't anymore
