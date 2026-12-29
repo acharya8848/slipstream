@@ -174,7 +174,7 @@ struct ConnMan::ConnManPrivate {
 			// Read
 			if(socket_control_block.read_light == SlipStreamData::Light::Green) {
 				// Header
-				if(read_client_data(socket_control_block, reinterpret_cast<std::byte *>(client_read_header), SlipStreamData::FrameHeaderSize)) {
+				if(read_client_data(socket_control_block, reinterpret_cast<std::byte *>(client_read_header), sizeof(SlipStreamData::FrameHeader))) {
 					socket_control_block.read_bytes_counter = 0;				  // Read counter reset
 					socket_control_block.read_light = SlipStreamData::Light::Red; // Flip to reading data
 				} else if(socket_control_block.error) {
