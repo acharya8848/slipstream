@@ -23,6 +23,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "ipython>=9.19.1",
     "pytest>=9.2.0",
     "textual-dev>=1.8.0",
 ]
