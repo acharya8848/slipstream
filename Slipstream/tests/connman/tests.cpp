@@ -77,7 +77,7 @@ static void expect_trades_equal(const SlipStreamData::Trade &expected, const Sli
 	EXPECT_EQ(expected.qty, actual.qty);
 	EXPECT_EQ(expected.aggressor, actual.aggressor);
 }
-static void queue_trade_write(ClientReadWriteStorage &server_client_read_write_storage, const SlipStreamData::Trade &trade) {
+static void queue_trade_write(ClientInteractionBlock &server_client_read_write_storage, const SlipStreamData::Trade &trade) {
 	auto &queue_block = server_client_read_write_storage.write_storage->peek_write();
 	queue_block.data_type = SlipStreamData::MessageType::Trade;
 	queue_block.data.trade = trade;
@@ -96,7 +96,7 @@ TEST(ConnMan, ConnManGoStopGo) {
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	while(!global_server.is_listening()) { std::this_thread::yield(); }
 	// Networking setup
-	ClientReadWriteStorage server_client_read_write_storage;
+	ClientInteractionBlock server_client_read_write_storage;
 	bool				   unblock{false};
 	global_server.listen("localhost", "1337", [&](StreamSocket &&client) {
 		server_client_read_write_storage = connman.register_client(std::move(client));
@@ -134,7 +134,7 @@ TEST(ConnMan, SingleClient_ServerRead_ClientWrite_NoInterrupt) {
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
-	ClientReadWriteStorage server_client_read_write_storage;
+	ClientInteractionBlock server_client_read_write_storage;
 	bool				   unblock{false};
 	global_server.listen("localhost", "1338", [&](StreamSocket &&client) {
 		server_client_read_write_storage = connman.register_client(std::move(client));
@@ -169,7 +169,7 @@ TEST(ConnMan, SingleClient_ServerWrite_ClientRead_NoInterrupt) {
 	std::jthread io_thread{[&]() { connman.start_io(); }};
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
-	ClientReadWriteStorage server_client_read_write_storage;
+	ClientInteractionBlock server_client_read_write_storage;
 	bool				   unblock{false};
 	global_server.listen("localhost", "1339", [&](StreamSocket &&client) {
 		server_client_read_write_storage = connman.register_client(std::move(client));
@@ -206,7 +206,7 @@ TEST(ConnMan, MultipleClients_ServerRead_ClientWrite_NoInterrupt) {
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
 	constexpr size_t								 client_count{3};
-	std::array<ClientReadWriteStorage, client_count> server_client_read_write_storage{};
+	std::array<ClientInteractionBlock, client_count> server_client_read_write_storage{};
 	std::atomic<size_t>								 registered_clients{0};
 	ASSERT_TRUE(global_server.listen("localhost", "1340", [&](StreamSocket &&client) {
 		const size_t index = registered_clients.fetch_add(1);
@@ -256,7 +256,7 @@ TEST(ConnMan, MultipleClients_ServerWrite_ClientRead_NoInterrupt) {
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
 	constexpr size_t								 client_count{3};
-	std::array<ClientReadWriteStorage, client_count> server_client_read_write_storage{};
+	std::array<ClientInteractionBlock, client_count> server_client_read_write_storage{};
 	std::atomic<size_t>								 registered_clients{0};
 	ASSERT_TRUE(global_server.listen("localhost", "1341", [&](StreamSocket &&client) {
 		const size_t index = registered_clients.fetch_add(1);
@@ -308,7 +308,7 @@ TEST(ConnMan, MultipleClients_ServerReadWrite_ClientWriteRead_NoInterrupt) {
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
 	constexpr size_t								 client_count{2};
-	std::array<ClientReadWriteStorage, client_count> server_client_read_write_storage{};
+	std::array<ClientInteractionBlock, client_count> server_client_read_write_storage{};
 	std::atomic<size_t>								 registered_clients{0};
 	ASSERT_TRUE(global_server.listen("localhost", "1342", [&](StreamSocket &&client) {
 		const size_t index = registered_clients.fetch_add(1);
@@ -372,7 +372,7 @@ TEST(ConnMan, MultipleClients_MixedReadWrite_NoInterrupt) {
 	std::jthread server_thread{[&]() { global_server.start_listening(); }};
 	// Networking setup
 	constexpr size_t								 client_count{3};
-	std::array<ClientReadWriteStorage, client_count> server_client_read_write_storage{};
+	std::array<ClientInteractionBlock, client_count> server_client_read_write_storage{};
 	std::atomic<size_t>								 registered_clients{0};
 	ASSERT_TRUE(global_server.listen("localhost", "1343", [&](StreamSocket &&client) {
 		const size_t index = registered_clients.fetch_add(1);

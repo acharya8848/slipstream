@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <memory>
 #include <spdlog/common.h>
 #include <spdlog/logger.h>
@@ -5,6 +6,7 @@
 #include <thread>
 
 #include "connman/connman.hpp"
+#include "data/data.hpp"
 #include "logger/logger.hpp"
 #include "options/options.hpp"
 #include "os/serversocket.hpp"
@@ -30,8 +32,8 @@ struct SlipStream::SlipStreamPrivate {
 	spdlog::logger logger;
 
 	// Storage
-	ClientReadWriteStorage order_entry_client_data{.read_storage = nullptr, .write_storage = nullptr};
-	ClientReadWriteStorage market_data_client_data{.read_storage = nullptr, .write_storage = nullptr};
+	ClientInteractionBlock order_entry_client_data{.read_storage = nullptr, .write_storage = nullptr, .is_active = []() { return false; }};
+	ClientInteractionBlock market_data_client_data{.read_storage = nullptr, .write_storage = nullptr, .is_active = []() { return false; }};
 
 	// Default constructor
 	SlipStreamPrivate(std::string				   _md_host,
@@ -105,11 +107,55 @@ struct SlipStream::SlipStreamPrivate {
 			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
 			ConnMan::getInstance().start_io();
 		}};
+		// Start server thread
+		std::jthread server_accept{[this]() {
+			std::ostringstream thread_id;
+			thread_id << std::this_thread::get_id();
+			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
+			Server::getInstance().start_listening();
+		}};
 
-		logger.critical("Not Implemented yet!!");
+		// TODO: Fully implement the slipstream logic later
+		// Wait for the market data client to connect
+		size_t i{0};
+		do {
+			if(market_data_client_data.is_active()) { break; }
+
+			if(i % 10 == 0) { logger.info("waiting for market data client;"); }
+			i++;
+			std::this_thread::yield();
+		} while(true);
+		logger.info("market data client connected successfully;");
+		i = 0;
+		while(market_data_client_data.is_active()) {
+			if(!market_data_client_data.read_storage->read_ready()) {
+				if(i % 10 == 0) { logger.info("waiting for market data client to send something"); }
+				i++;
+				std::this_thread::yield();
+				continue;
+			}
+
+			i = 0;
+			logger.info("market data client sent something;");
+
+			const SlipStreamData::DataPacketWithType &incoming_packet_with_type = market_data_client_data.read_storage->peek_read();
+
+			logger.debug("Data packet type: {}", (uint8_t)incoming_packet_with_type.data_type);
+			switch(incoming_packet_with_type.data_type) {
+				case SlipStreamData::MessageType::Quote: break;
+				case SlipStreamData::MessageType::Trade: break;
+				default: break;
+			}
+			logger.debug("");
+			logger.debug("");
+			logger.debug("");
+			logger.debug("");
+			logger.debug("");
+		}
 
 		// IO thread graceful stop signal
 		ConnMan::getInstance().stop_io_thread();
+		Server::getInstance().stop();
 	}
 
 	~SlipStreamPrivate() {}

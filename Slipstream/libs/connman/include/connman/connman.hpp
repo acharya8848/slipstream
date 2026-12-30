@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <memory>
 
 #include "data/data.hpp"
@@ -11,7 +12,7 @@
 /**
  * Simple type that encapsulates the storage poitners for a client
  */
-struct ClientReadWriteStorage {
+struct ClientInteractionBlock {
 	// SPSC Queue type alias
 	using FastQueue = SPSCQueue<SlipStreamData::DataPacketWithType, SlipStreamOptions::SPSCQueueBufferSize>;
 
@@ -24,6 +25,12 @@ struct ClientReadWriteStorage {
 	 * Pointer to the write queue
 	 */
 	FastQueue *write_storage;
+
+	/**
+	 * Check if the client connection is still active
+	 * @returns True if the client is still connected, false otherwise
+	 */
+	std::function<bool()> is_active;
 };
 
 /**
@@ -43,7 +50,7 @@ class ConnMan {
 	/**
 	 * Register handler for a new client
 	 */
-	ClientReadWriteStorage register_client(StreamSocket &&);
+	ClientInteractionBlock register_client(StreamSocket &&);
 
 	/**
 	 * Check if the IO thread is running
@@ -80,9 +87,9 @@ class ConnMan {
 	/**
 	 * Transparent storage for clients
 	 */
-	std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients> client_read_data;
+	std::array<ClientInteractionBlock::FastQueue, SlipStreamOptions::ConnManMaxClients> client_read_data;
 	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>		client_read_headers;
-	std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients> client_write_data;
+	std::array<ClientInteractionBlock::FastQueue, SlipStreamOptions::ConnManMaxClients> client_write_data;
 	std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>		client_write_headers;
 
   private:

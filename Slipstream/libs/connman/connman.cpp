@@ -7,7 +7,7 @@
 #include <thread>
 #include <utility>
 
-#include "spdlog/logger.h"
+#include <spdlog/logger.h>
 
 #include "connman/connman.hpp"
 #include "data/data.hpp"
@@ -99,7 +99,7 @@ bool write_client_data(ClientControlBlock &streamsocket_control_block, const std
 struct ConnMan::ConnManPrivate {
 	// Type aliases
 	using FrameHeaderArray = std::array<SlipStreamData::FrameHeader, SlipStreamOptions::ConnManMaxClients>;
-	using DataQueueArray = std::array<ClientReadWriteStorage::FastQueue, SlipStreamOptions::ConnManMaxClients>;
+	using DataQueueArray = std::array<ClientInteractionBlock::FastQueue, SlipStreamOptions::ConnManMaxClients>;
 	using ControlBlockMap = std::map<int, ClientControlBlock>;
 
 	// Private fields
@@ -144,13 +144,13 @@ struct ConnMan::ConnManPrivate {
 	inline SlipStreamData::FrameHeader *get_client_read_header(size_t &storage_space_offset) {
 		return &((*_client_read_headers)[storage_space_offset]);
 	}
-	inline ClientReadWriteStorage::FastQueue *get_client_read_storage(size_t &storage_space_offset) {
+	inline ClientInteractionBlock::FastQueue *get_client_read_storage(size_t &storage_space_offset) {
 		return &((*_client_read_data)[storage_space_offset]);
 	}
 	inline SlipStreamData::FrameHeader *get_client_write_header(size_t &storage_space_offset) {
 		return &((*_client_write_headers)[storage_space_offset]);
 	}
-	inline ClientReadWriteStorage::FastQueue *get_client_write_storage(size_t &storage_space_offset) {
+	inline ClientInteractionBlock::FastQueue *get_client_write_storage(size_t &storage_space_offset) {
 		return &((*_client_write_data)[storage_space_offset]);
 	}
 
@@ -273,16 +273,6 @@ struct ConnMan::ConnManPrivate {
 		}
 	}
 
-	void refresh_fd_array(std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> &fd_array) {
-		if(raw_socket_to_control_block.size() == 0) { return; }
-
-		size_t i{0};
-		for(auto &socket_control_block_pair : raw_socket_to_control_block) {
-			fd_array[i](socket_control_block_pair.first);
-			i++;
-		}
-	}
-
 	// Constructor
 	ConnManPrivate(FrameHeaderArray *client_read_headers,
 				   DataQueueArray	*client_read_data,
@@ -308,9 +298,9 @@ ConnMan::ConnMan() :
 	pImpl{std::make_unique<ConnMan::ConnManPrivate>(&client_read_headers, &client_read_data, &client_write_headers, &client_write_data)} {}
 ConnMan::~ConnMan() {}
 
-ClientReadWriteStorage ConnMan::register_client(StreamSocket &&client) {
+ClientInteractionBlock ConnMan::register_client(StreamSocket &&client) {
 	// Reserve some space
-	ClientReadWriteStorage storage{.read_storage = nullptr, .write_storage = nullptr};
+	ClientInteractionBlock storage{.read_storage = nullptr, .write_storage = nullptr, .is_active = []() { return false; }};
 
 	int raw_client_socket = client.get_fd()();
 	if(!pImpl->epoll.track_io_edge_triggered(client.get_fd())) {
@@ -351,6 +341,12 @@ ClientReadWriteStorage ConnMan::register_client(StreamSocket &&client) {
 	// Storage setup
 	storage.read_storage = &client_read_data[storage_space_location];
 	storage.write_storage = &client_write_data[storage_space_location];
+	storage.is_active = [this, raw_client_socket]() -> bool {
+		auto raw_socket_control_block_itr = this->pImpl->raw_socket_to_control_block.find(raw_client_socket);
+		if(raw_socket_control_block_itr == this->pImpl->raw_socket_to_control_block.end()) { return false; }
+
+		return !raw_socket_control_block_itr->second.error;
+	};
 
 	// Reset storage set
 	storage.read_storage->reset();
