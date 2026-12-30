@@ -155,7 +155,7 @@ struct NewOrder {
 	/**
 	 * Symbol the quote is related to
 	 */
-	std::byte symbol[12];
+	std::byte symbol[16];
 
 	/**
 	 * Unique identity for the order
