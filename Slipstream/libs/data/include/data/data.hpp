@@ -12,7 +12,7 @@ enum class Light : bool { Red = true, Green = false };
 /**
  * Enumerated type to represent the type of the message
  */
-enum struct MessageType : uint8_t { None = 0, Quote = 1, Trade = 2, HeartBeat = 3, SessionControl = 4, ExecReport = 11 };
+enum struct MessageType : uint8_t { None = 0, Quote = 1, Trade = 2, HeartBeat = 3, SessionControl = 4, NewOrder = 10, ExecReport = 11 };
 
 /**
  * Enumerated type to represent the session control state
