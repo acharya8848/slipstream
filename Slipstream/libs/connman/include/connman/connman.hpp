@@ -56,7 +56,7 @@ class ConnMan {
 	void start_io();
 
 	/**
-	 * Signal the IO thread to stop
+	 * Signal the IO thread to stop (at most 1.5 ms acknowledgment time)
 	 */
 	void stop_io_thread();
 
