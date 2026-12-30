@@ -2,7 +2,6 @@ from clientsharedlib.client import AbstractClient
 from clientsharedlib.utils import Utils
 from typing import Protocol
 from clientsharedlib.connman import AbstractConnMan, DefaultConnMan
-from marketdataclient.row import MarketDataClientRow
 from pathlib import Path
 from clientsharedlib.data import Data
 from clientsharedlib.ui import DefaultUI, AbstractUI

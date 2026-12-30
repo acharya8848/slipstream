@@ -6,9 +6,12 @@ from datetime import datetime
 from clientsharedlib.ui.classes import CommandStatus
 from clientsharedlib.client import AbstractClient
 from clientsharedlib.data import Data
-from marketdataclient.row import MarketDataClientRow
+from clientsharedlib.data.protocols import Quote, FrameHeader
+from clientsharedlib.utils import Utils
 
-SEND_COMMANDS: list[str] = ["send"]
+from clientsharedlib.data.types import *
+
+SEND_COMMANDS: list[str] = ["send", "s"]
 
 
 def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatus:
@@ -40,30 +43,40 @@ def send_callback(client: AbstractClient, action_id: int, *args) -> CommandStatu
 		)
 
 		i: int = 0
-		current_offset = datetime.strptime("09:30:00.000", "%H:%M:%S.%f")
+		timestamp_start = "09:30:00.000"
 		while True:
 			current_row_raw = data.current()
 			i = i + 1
 			if current_row_raw is None or i >= 10:
 				break
 
-			current_row = MarketDataClientRow.construct_from_dict(current_row_raw)
+			# Create a new quote and serialize it
+			new_quote = Quote.create(current_row_raw)
+			new_quote_serialized = new_quote.serialize()
+			# Generate a new frame header for the new quote
+			new_quote_header = FrameHeader.generate(new_quote)
+			new_quote_header.body_len = uint16_t(len(new_quote_serialized))
+			new_quote_header.version = uint8_t(1)
 
-			ms_till_send = current_row.get_offset_ms(current_offset)
+			us_till_send = Utils.get_offset_us(
+				timestamp_start, current_row_raw["TimeStamp"]
+			)
 			start = time.monotonic_ns()
-			if ms_till_send > 1.0:
-				time.sleep(ms_till_send / 1000.0)
+			if us_till_send > 1.0:
+				time.sleep(us_till_send / 1000000.0)
 			stop = time.monotonic_ns()
 
-			client.connman.write(current_row.serialize())
+			# Write frame header first, then the quote data
+			client.connman.write(new_quote_header.serialize())
+			client.connman.write(new_quote_serialized)
 
 			client.ui.update_response(
 				action_id,
-				f"{current_row.TimeStamp} [{(stop - start) / 1000000} ms] => {current_row.Symbol},{current_row.BidQty},{current_row.BidPrice},{current_row.AskPrice},{current_row.AskQty}",
+				f"{current_row_raw['TimeStamp']} [{(stop - start) / 1000000} ms] => {new_quote.symbol},{new_quote.bid_qty},{new_quote.bid_px},{new_quote.ask_qty},{new_quote.ask_px}",
 			)
 
 			data.next()
-			current_offset = datetime.strptime(current_row.TimeStamp, "%H:%M:%S.%f")
+			timestamp_start = current_row_raw["TimeStamp"]
 
 		# Disconnect from remote
 		client.connman.disconnect()

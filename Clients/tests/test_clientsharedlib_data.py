@@ -83,3 +83,12 @@ def test_clientsharedlib_data(tmp_path: Path):
 	### Reset offset
 	tmp_csv_data.reset()
 	assert tmp_csv_data.row_offset == 0
+	### First row again
+	row_dict = tmp_csv_data.current()
+	assert row_dict != None
+	assert row_dict.get("Col1", None) != None
+	assert row_dict.get("Col1", None) == "R01"
+	assert row_dict.get("Col2", None) != None
+	assert row_dict.get("Col2", None) == "R02"
+	assert row_dict.get("Col3", None) != None
+	assert row_dict.get("Col3", None) == "R03"

@@ -1,6 +1,9 @@
 import time
 from functools import wraps
 from typing import TypeVar
+from threading import Lock
+import numpy as np
+from datetime import datetime
 
 T = TypeVar("T")
 
@@ -29,3 +32,40 @@ class Utils:
 			return cls
 
 		return decorator
+
+	def convert_to_today_ns(time_of_day: str) -> int:
+		"""
+		Return the unix epoc ns for the given timestamp
+
+		Params:
+			time_of_day: The time of day to convert to unix epoch ns
+		"""
+
+		now = datetime.now()
+		given = datetime.strptime(time_of_day, "%H:%M:%S.%f")
+
+		return int(
+			datetime(
+				now.year,
+				now.month,
+				now.day,
+				given.hour,
+				given.minute,
+				given.second,
+				given.microsecond,
+			).timestamp()
+			* 10**9
+		)
+
+	def get_offset_us(from_point: str, to_point: str) -> float:
+		"""
+		Compute offset of stored timestamp against the given start time.
+
+		Params:
+			from_point: Datetime string (Ex: 09:30:00.000)
+			to_point:   Datetime string (Ex: 09:30:00.003)
+		"""
+		to_timestamp = datetime.strptime(to_point, "%H:%M:%S.%f")
+		from_timestamp = datetime.strptime(from_point, "%H:%M:%S.%f")
+
+		return float((to_timestamp - from_timestamp).microseconds)
