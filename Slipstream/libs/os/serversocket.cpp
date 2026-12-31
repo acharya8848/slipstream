@@ -1,5 +1,4 @@
 #include <atomic>
-#include <cerrno>
 #include <format>
 #include <functional>
 #include <map>
@@ -8,6 +7,7 @@
 #include <thread>
 
 extern "C" {
+#include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
 #include <sys/socket.h>
@@ -15,10 +15,16 @@ extern "C" {
 #include <unistd.h>
 }
 
+#include "spdlog/logger.h"
+
+#include "logger/logger.hpp"
 #include "os/epoll.hpp"
 #include "os/filedescriptor.hpp"
 #include "os/serversocket.hpp"
 #include "os/streamsocket.hpp"
+
+// Logs will be written under this name
+#define SERVER_NAME "listen"
 
 // Maximum number of connection requests the server sockets can service simultaneously
 #define MAX_CONNECTION_QUEUE 8
@@ -49,10 +55,13 @@ struct Server::ServerSocketPrivate {
 	 */
 	std::atomic<bool> currently_listening{false};
 
+	// Logger
+	spdlog::logger logger;
+
 	/**
 	 * Default constructor
 	 */
-	ServerSocketPrivate() {}
+	ServerSocketPrivate() : logger{SlipStreamLogger::Logger::getInstance().new_logger(SERVER_NAME)} {}
 
 	/**
 	 * Register new accept handler for a server socket
@@ -62,11 +71,14 @@ struct Server::ServerSocketPrivate {
 	void register_new_acept_handler(FileDescriptor &&server_fd, std::function<void(StreamSocket &&)> new_client_handler) {
 		// Track input on this socket
 		if(!epoll.track_input_edge_triggered(server_fd)) {
-			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERRNO: {}", server_fd(), errno));
+			logger.error("unable to track server file descriptor {}; ERROR: {};", server_fd(), strerror(errno));
+			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERROR: {}", server_fd(), strerror(errno)));
 		}
+		logger.info("monitoring server file descriptor '{}';", server_fd());
 
 		// Register new connection callback for this socket
 		client_callbacks[server_fd()] = new_client_handler;
+		logger.info("registered new client callback for server file descriptor '{}';", server_fd());
 		// Don't let the destructor close the file descriptor
 		server_fd(-1);
 	}
@@ -129,33 +141,83 @@ struct Server::ServerSocketPrivate {
 		hints.ai_next = NULL;
 		int addrinfo_result;
 		if((addrinfo_result = getaddrinfo(host, port, &hints, &results)) != 0) {
-			throw std::runtime_error(std::format("Unable to resolve self addrinfo; RETURN: {}", gai_strerror(addrinfo_result)));
+			if(addrinfo_result == EAI_SYSTEM) {
+				logger.error("unable to resolve addrinfo for '{}:{}'; ERROR: '{}';", host, port, strerror(errno));
+				throw std::runtime_error(std::format("Unable to resolve self addrinfo; ERROR: {}", strerror(errno)));
+			} else {
+				logger.error("unable to resolve addrinfo for '{}:{}'; ERROR: '{}';", host, port, gai_strerror(addrinfo_result));
+				throw std::runtime_error(std::format("Unable to resolve self addrinfo; ERROR: {}", gai_strerror(addrinfo_result)));
+			}
 		}
+		logger.info("resolved addrinfo for '{}:{}';", host, port);
 		bool server_socket_creation_success{false};
 		for(result = results; result != NULL; result = result->ai_next) {
 			// Create a new reusable socket (blocking)
 			FileDescriptor server_socket{-1};
-			if(server_socket(socket(result->ai_family, result->ai_socktype, result->ai_protocol)) == -1) { continue; }
+			if(server_socket(socket(result->ai_family, result->ai_socktype, result->ai_protocol)) == -1) {
+				logger.warn("unable to create a socket of family: '{}', type: '{}', and protocol: '{}';",
+							result->ai_family,
+							result->ai_socktype,
+							result->ai_protocol);
+				continue;
+			}
 			StreamSocket::set_reusable(server_socket);
+			logger.info("successfully created socket of family: '{}', type: '{}', and protocol: '{}';",
+						result->ai_family,
+						result->ai_socktype,
+						result->ai_protocol);
+
+			// Translate the resolved address into human readable form
+			std::unique_ptr<char> str_addr{nullptr};
+			switch(result->ai_family) {
+				case AF_INET: {
+					struct sockaddr_in	 *inet_result_addr = reinterpret_cast<struct sockaddr_in *>(result->ai_addr);
+					std::unique_ptr<char> str_addr_tmp = std::make_unique<char>(INET_ADDRSTRLEN);
+					if(inet_ntop(AF_INET, &(inet_result_addr->sin_addr), str_addr_tmp.get(), INET_ADDRSTRLEN) != NULL) {
+						str_addr = std::move(str_addr_tmp);
+					}
+					break;
+				}
+				case AF_INET6: {
+					struct sockaddr_in6	 *inet6_result_addr = reinterpret_cast<struct sockaddr_in6 *>(result->ai_addr);
+					std::unique_ptr<char> str_addr6_tmp = std::make_unique<char>(INET6_ADDRSTRLEN);
+					if(inet_ntop(AF_INET6, &(inet6_result_addr->sin6_addr), str_addr6_tmp.get(), INET6_ADDRSTRLEN) != NULL) {
+						str_addr = std::move(str_addr6_tmp);
+					}
+					break;
+				}
+				default: logger.warn("unable to translate unknown socket family '{}' to human-readable address;", result->ai_family);
+			}
 
 			// Attempt to bind socket to resolved address and port
-			if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) { continue; }
+			if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) {
+				if(str_addr != nullptr) logger.warn("unable to bind socket '{}' to address '{}';", server_socket(), str_addr.get());
+				else logger.warn("unable to bind socket '{}';", server_socket());
+				continue;
+			} else {
+				if(str_addr != nullptr) logger.info("successfully bound socket '{}' to address '{}';", server_socket(), str_addr.get());
+				else logger.info("successfully bound socket '{}';", server_socket());
+			}
 
 			// Ready up to listen on the new socket
 			::listen(server_socket(), MAX_CONNECTION_QUEUE);
+			logger.info("server socket '{}' set to handle '{}' connection requets in parallel;", server_socket(), MAX_CONNECTION_QUEUE);
 
 			// Turn into a non-blocking socket
 			server_socket.set_nonblocking();
+			logger.info("server socket '{}' set to non-blocking mode;", server_socket());
 
 			// Register the callback with the server
 			register_new_acept_handler(std::move(server_socket), new_client_handler);
 
-			// Mark successful setup
+			// At least one resolved address was successfully bound to
 			server_socket_creation_success = true;
-
-			break;
 		}
+
+		// Cleanup
 		freeaddrinfo(results);
+
+		if(!server_socket_creation_success) { logger.error("unable to setup connection listening for '{}:{}';", host, port); }
 
 		return server_socket_creation_success;
 	}
@@ -165,7 +227,11 @@ struct Server::ServerSocketPrivate {
 	 */
 	~ServerSocketPrivate() {
 		// Loop over each socket we're listening on and close them
-		for(const auto &socket_handler_pair : client_callbacks) { FileDescriptor socket_fd{socket_handler_pair.first}; }
+		for(const auto &socket_handler_pair : client_callbacks) {
+			FileDescriptor socket_fd{socket_handler_pair.first};
+			shutdown(socket_fd(), SHUT_RDWR);
+			logger.info("closed server socket '{}';", socket_fd());
+		}
 	}
 };
 
