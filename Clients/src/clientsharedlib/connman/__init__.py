@@ -42,7 +42,11 @@ class DefaultConnMan:
 				f"Invalid port '{port}'. Valid ports must be in range 1 through 65535."
 			)
 
-		self._connection_socket = socket(AF_INET, SOCK_STREAM)
+		self._connection_socket = socket(
+			family=AF_INET,  # IPv4
+			type=SOCK_STREAM,  # TCP socket
+			proto=0,  # Automatic
+		)
 		self._connection_socket.connect((hostname, port))
 
 	def disconnect(self):
