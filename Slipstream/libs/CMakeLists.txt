@@ -4,6 +4,8 @@
 add_library(slipstreamdata INTERFACE)
 # # Alias the library for easy use later on
 add_library(Slipstream::slipstreamdata ALIAS slipstreamdata)
+# # Link to fmt (vendor)
+target_link_libraries(slipstreamdata INTERFACE fmt::fmt)
 # # Link to root project options
 target_link_libraries(slipstreamdata INTERFACE project_options)
 # # Expose the 'include' folder to linkers
