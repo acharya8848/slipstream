@@ -1,8 +1,7 @@
-#include <cerrno>
-#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <netinet/in.h>
 #include <stdexcept>
 
 extern "C" {
@@ -10,6 +9,7 @@ extern "C" {
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -31,7 +31,8 @@ struct StreamSocket::StreamSocketPrivate {
 	StreamSocketPrivate(FileDescriptor &&sockfd) {
 		if(sockfd() != -1) {
 			if(!epoll.track_io_edge_triggered(sockfd)) {
-				throw std::runtime_error(std::format("Unable to track filedescriptor {} with an epoll instance; ERRNO: {}", sockfd(), errno));
+				throw std::runtime_error(
+					std::format("Unable to track filedescriptor {} with an epoll instance; ERROR: {}", sockfd(), strerror(errno)));
 			}
 			socketfd = std::move(sockfd);
 		}
@@ -60,7 +61,11 @@ StreamSocket::StreamSocket(const char *server_name, const char *port) : pImpl{nu
 	hints.ai_protocol = 0;			 /* Any protocol */
 	int getaddrinfo_result;
 	if((getaddrinfo_result = getaddrinfo(server_name, port, &hints, &results)) < 0) {
-		throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERRNO: {}", server_name, gai_strerror(getaddrinfo_result)));
+		if(getaddrinfo_result == EAI_SYSTEM) {
+			throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERROR: {}", server_name, strerror(errno)));
+		} else {
+			throw std::runtime_error(std::format("Unable to resolve hostname '{}'; ERROR: {}", server_name, gai_strerror(getaddrinfo_result)));
+		}
 	}
 
 	EPoll epoll;
