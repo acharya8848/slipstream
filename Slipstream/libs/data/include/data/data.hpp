@@ -3,11 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "fmt/core.h"
+
 namespace SlipStreamData {
 /**
  * Simple enumerator for two states
  */
-enum class Light : bool { Red = true, Green = false };
+enum struct Light : bool { Red = true, Green = false };
 
 /**
  * Enumerated type to represent the type of the message
@@ -256,3 +258,54 @@ struct DataPacketWithType {
 };
 
 }; // namespace SlipStreamData
+
+// Formatters for enumerators
+// Inherit parse from formatter<string_view>
+
+/**
+ * Formatter declaration for Light
+ */
+template <>
+struct fmt::formatter<SlipStreamData::Light> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::Light &, format_context &) const;
+};
+
+/**
+ * Formatter declaration for MessageType
+ */
+template <>
+struct fmt::formatter<SlipStreamData::MessageType> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::MessageType &, format_context &) const;
+};
+
+/**
+ * Formatter declaration for SessionControlState
+ */
+template <>
+struct fmt::formatter<SlipStreamData::SessionControlState> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::SessionControlState &, format_context &) const;
+};
+
+/**
+ * Formatter declaration for Aggressor
+ */
+template <>
+struct fmt::formatter<SlipStreamData::Aggressor> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::Aggressor &, format_context &) const;
+};
+
+/**
+ * Formatter declaration for OrderStatus
+ */
+template <>
+struct fmt::formatter<SlipStreamData::OrderStatus> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::OrderStatus &, format_context &) const;
+};
+
+/**
+ * Formatter declaration for ExecReportReason
+ */
+template <>
+struct fmt::formatter<SlipStreamData::ExecReportReason> : formatter<string_view> {
+	format_context::iterator format(const SlipStreamData::ExecReportReason &, format_context &) const;
+};

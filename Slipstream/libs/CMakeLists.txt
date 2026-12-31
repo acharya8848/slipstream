@@ -1,17 +1,17 @@
 # Data library
 
 # # Regitser library
-add_library(slipstreamdata INTERFACE)
+add_library(slipstreamdata data/data.cpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::slipstreamdata ALIAS slipstreamdata)
 # # Link to fmt (vendor)
-target_link_libraries(slipstreamdata INTERFACE fmt::fmt)
+target_link_libraries(slipstreamdata PUBLIC fmt::fmt)
 # # Link to root project options
-target_link_libraries(slipstreamdata INTERFACE project_options)
+target_link_libraries(slipstreamdata PUBLIC project_options)
 # # Expose the 'include' folder to linkers
 target_include_directories(
   slipstreamdata
-  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/data/include>)
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/data/include>)
 
 # Options library
 
