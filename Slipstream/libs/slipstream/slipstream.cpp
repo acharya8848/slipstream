@@ -71,7 +71,7 @@ struct SlipStream::SlipStreamPrivate {
 			}
 
 			this->order_entry_client_data = ConnMan::getInstance().register_client(std::move(new_client));
-			this->logger.debug("handed new order entry client connection to connman");
+			this->logger.info("handed new order entry client connection to connman");
 		});
 		// Market Data client setup
 		Server::getInstance().listen(md_host, md_port, [this](StreamSocket &&new_client) {
@@ -82,7 +82,7 @@ struct SlipStream::SlipStreamPrivate {
 			}
 
 			this->market_data_client_data = ConnMan::getInstance().register_client(std::move(new_client));
-			this->logger.debug("handed new market data client connection to connman");
+			this->logger.info("handed new market data client connection to connman");
 		});
 	}
 
@@ -104,54 +104,50 @@ struct SlipStream::SlipStreamPrivate {
 		std::jthread connman_io{[this]() {
 			std::ostringstream thread_id;
 			thread_id << std::this_thread::get_id();
-			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
+			this->logger.info("IO thread started in thread id '{}';", thread_id.str());
 			ConnMan::getInstance().start_io();
 		}};
 		// Start server thread
 		std::jthread server_accept{[this]() {
 			std::ostringstream thread_id;
 			thread_id << std::this_thread::get_id();
-			this->logger.info("IO thread started in thread id '{}'", thread_id.str());
+			this->logger.info("Accept thread started in thread id '{}';", thread_id.str());
 			Server::getInstance().start_listening();
 		}};
 
 		// TODO: Fully implement the slipstream logic later
 		// Wait for the market data client to connect
-		size_t i{0};
+		logger.info("waiting for market data client;");
 		do {
 			if(market_data_client_data.is_active()) { break; }
 
-			if(i % 10 == 0) { logger.info("waiting for market data client;"); }
-			i++;
 			std::this_thread::yield();
 		} while(true);
 		logger.info("market data client connected successfully;");
-		i = 0;
 		while(market_data_client_data.is_active()) {
 			if(!market_data_client_data.read_storage->read_ready()) {
-				if(i % 10 == 0) { logger.info("waiting for market data client to send something"); }
-				i++;
 				std::this_thread::yield();
 				continue;
 			}
 
-			i = 0;
 			logger.info("market data client sent something;");
 
 			const SlipStreamData::DataPacketWithType &incoming_packet_with_type = market_data_client_data.read_storage->peek_read();
 
-			logger.debug("Data packet type: {}", (uint8_t)incoming_packet_with_type.data_type);
+			logger.info("received data packet type: '{}';", incoming_packet_with_type.data_type);
 			switch(incoming_packet_with_type.data_type) {
-				case SlipStreamData::MessageType::Quote: break;
-				case SlipStreamData::MessageType::Trade: break;
-				default: break;
+				case SlipStreamData::MessageType::Quote: logger.info("processing quote data packet;"); break;
+				case SlipStreamData::MessageType::Trade: logger.info("processing trade data packet;"); break;
+				case SlipStreamData::MessageType::HeartBeat: logger.info("processing heartbeat data packet;"); break;
+				case SlipStreamData::MessageType::SessionControl: logger.info("processing sessioncontrol data packet;"); break;
+				case SlipStreamData::MessageType::ExecReport: logger.info("processing execreport data packet;"); break;
+				case SlipStreamData::MessageType::NewOrder: logger.info("processing neworder data packet;"); break;
+				default: logger.error("cannot process unknown data type;"); break;
 			}
-			logger.debug("");
-			logger.debug("");
-			logger.debug("");
-			logger.debug("");
-			logger.debug("");
+
+			market_data_client_data.read_storage->push_read_forward();
 		}
+		logger.info("market data client disconnected;");
 
 		// IO thread graceful stop signal
 		ConnMan::getInstance().stop_io_thread();
