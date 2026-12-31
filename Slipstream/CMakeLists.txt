@@ -94,11 +94,12 @@ endif()
 # # Vendor libraries
 
 # CLI11
-add_subdirectory(vendor/CLI11)
 set(CLI11_PRECOMPILED CACHE BOOL "ON" FORCE)
+add_subdirectory(vendor/CLI11)
 # fmt
 add_subdirectory(vendor/fmt)
 # spdlog
+set(SPDLOG_FMT_EXTERNAL CACHE BOOL "ON" FORCE)
 add_subdirectory(vendor/spdlog)
 
 # # Mine
