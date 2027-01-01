@@ -1,9 +1,10 @@
 #include <cstdint>
 #include <memory>
-#include <spdlog/common.h>
-#include <spdlog/logger.h>
 #include <sstream>
 #include <thread>
+
+#include "spdlog/common.h"
+#include "spdlog/logger.h"
 
 #include "connman/connman.hpp"
 #include "data/data.hpp"
@@ -88,32 +89,24 @@ struct SlipStream::SlipStreamPrivate {
 
 	// Run loop
 	void run() {
+#ifdef DEBUG
 		// Given input echo for debugging
 		logger.debug("MarketData Host:\t'{}'", md_host);
 		logger.debug("MarketData Port:\t'{}'", md_port);
 		logger.debug("OrderEntry Host:\t'{}'", oe_host);
 		logger.debug("OrderEntry Port:\t'{}'", oe_port);
+		logger.debug("Transport:\t\t'{}'", transport);
 		logger.debug("symbol:\t\t\t'{}'", symbol);
 		logger.debug("MaxQuantity:\t\t'{}'", max_quantity);
 		logger.debug("ParticipationCap:\t'{}'", participation_cap);
 		logger.debug("Averaging Window:\t'{}ms'", vwap_window_ms);
 		logger.debug("BandBasis:\t\t'{}'", band_bps);
-		logger.debug("Transport:\t\t'{}'", transport);
+#endif
 
 		// Start IO thread
-		std::jthread connman_io{[this]() {
-			std::ostringstream thread_id;
-			thread_id << std::this_thread::get_id();
-			this->logger.info("IO thread started in thread id '{}';", thread_id.str());
-			ConnMan::getInstance().start_io();
-		}};
+		std::jthread connman_io{[]() { ConnMan::getInstance().start_io(); }};
 		// Start server thread
-		std::jthread server_accept{[this]() {
-			std::ostringstream thread_id;
-			thread_id << std::this_thread::get_id();
-			this->logger.info("Accept thread started in thread id '{}';", thread_id.str());
-			Server::getInstance().start_listening();
-		}};
+		std::jthread server_accept{[]() { Server::getInstance().start_listening(); }};
 
 		// TODO: Fully implement the slipstream logic later
 		// Wait for the market data client to connect
@@ -133,10 +126,22 @@ struct SlipStream::SlipStreamPrivate {
 			logger.info("market data client sent something;");
 
 			const SlipStreamData::DataPacketWithType &incoming_packet_with_type = market_data_client_data.read_storage->peek_read();
+			const SlipStreamData::MessageType		 &data_type = incoming_packet_with_type.data_type;
+			const SlipStreamData::DataPacket		 &data_packet = incoming_packet_with_type.data;
 
 			logger.info("received data packet type: '{}';", incoming_packet_with_type.data_type);
-			switch(incoming_packet_with_type.data_type) {
-				case SlipStreamData::MessageType::Quote: logger.info("processing quote data packet;"); break;
+			switch(data_type) {
+				case SlipStreamData::MessageType::Quote: {
+					const SlipStreamData::Quote &quote = data_packet.quote;
+					logger.info("Quote {{ Symbol: '{}', Timestamp: '{}', BidPrice: '{}', AskPrice: '{}', BidQuantity: '{}', AskQuantity: '{}' }};",
+								reinterpret_cast<const char *>(quote.symbol),
+								quote.ts_ns,
+								quote.bid_px,
+								quote.ask_px,
+								quote.bid_qty,
+								quote.ask_qty);
+					break;
+				}
 				case SlipStreamData::MessageType::Trade: logger.info("processing trade data packet;"); break;
 				case SlipStreamData::MessageType::HeartBeat: logger.info("processing heartbeat data packet;"); break;
 				case SlipStreamData::MessageType::SessionControl: logger.info("processing sessioncontrol data packet;"); break;

@@ -7,7 +7,7 @@
 #include <thread>
 #include <utility>
 
-#include <spdlog/logger.h>
+#include "spdlog/logger.h"
 
 #include "connman/connman.hpp"
 #include "data/data.hpp"
@@ -179,7 +179,9 @@ struct ConnMan::ConnManPrivate {
 					socket_control_block.read_light = SlipStreamData::Light::Red; // Flip to reading data
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
+#ifdef DEBUG
 					logger.error("error reading header from socket '{}';", socket_control_block.client.get_fd()());
+#endif
 					disconnect(std::move(socket_control_block_itr));
 					continue;
 				}
@@ -192,7 +194,9 @@ struct ConnMan::ConnManPrivate {
 					client_read_storage->push_write_forward();
 				} else if(socket_control_block.error) {
 					// There was an error when writing to the client, so we clean up
+#ifdef DEBUG
 					logger.error("error reading data from socket '{}';", socket_control_block.client.get_fd()());
+#endif
 					disconnect(std::move(socket_control_block_itr));
 					continue;
 				}
@@ -304,14 +308,12 @@ ClientInteractionBlock ConnMan::register_client(StreamSocket &&client) {
 
 	int raw_client_socket = client.get_fd()();
 	if(!pImpl->epoll.track_io_edge_triggered(client.get_fd())) {
-		pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
 		pImpl->logger.error("incoming client connection from socket '{}' cannot be tracked via epoll;", raw_client_socket);
 		return storage;
 	}
 
 	// Client storage offset
 	if(pImpl->storage_locations.empty()) {
-		pImpl->logger.info("attempting to establish client connection from socket '{}';", raw_client_socket);
 		pImpl->logger.error(
 			"connman at connection limit of '{}'; refusing new client request from socket '{}';", pImpl->connections_count.load(), raw_client_socket);
 		return storage;
@@ -336,7 +338,9 @@ ClientInteractionBlock ConnMan::register_client(StreamSocket &&client) {
 																			   .header_created = false};
 
 	// Track the new client with epoll
+#ifdef DEBUG
 	pImpl->logger.info("connman now handling '{}' clients;", ++pImpl->connections_count);
+#endif
 
 	// Storage setup
 	storage.read_storage = &client_read_data[storage_space_location];
@@ -365,6 +369,12 @@ void ConnMan::start_io() {
 		// Thread already active in another thread, bail out
 		return;
 	}
+
+#ifdef DEBUG
+	std::ostringstream thread_id;
+	thread_id << std::this_thread::get_id();
+	this->pImpl->logger.info("IO thread started in thread id '{}';", thread_id.str());
+#endif
 
 	// Storage backing epoll (all start with invalid descriptors)
 	std::array<FileDescriptor, SlipStreamOptions::ConnManMaxClients> ready_raw_fds{{FileDescriptor{-1},

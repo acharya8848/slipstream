@@ -33,6 +33,13 @@ option(ENABLE_TSAN "Enable ThreadSanitizer" OFF)
 # Compiler warnings
 # --------------------------------------------------
 
+# Activate the DEBUG define if this is a debug build
+set(IS_DEBUG_BUILD CMAKE_BUILD_TYPE STREQUAL "Debug")
+if(${IS_DEBUG_BUILD})
+  message(STATUS "debug build detected; DEBUG definition activated;")
+  add_compile_definitions(DEBUG)
+endif()
+
 add_library(project_options INTERFACE)
 
 target_compile_options(
@@ -45,7 +52,6 @@ target_compile_options(
             -Wshadow
             -Wnon-virtual-dtor
             >)
-
 # --------------------------------------------------
 # Sanitizers
 # --------------------------------------------------

@@ -74,11 +74,10 @@ struct Server::ServerSocketPrivate {
 			logger.error("unable to track server file descriptor {}; ERROR: {};", server_fd(), strerror(errno));
 			throw std::runtime_error(std::format("Unable to track server file descriptor {}; ERROR: {}", server_fd(), strerror(errno)));
 		}
-		logger.info("monitoring server file descriptor '{}';", server_fd());
 
 		// Register new connection callback for this socket
 		client_callbacks[server_fd()] = new_client_handler;
-		logger.info("registered new client callback for server file descriptor '{}';", server_fd());
+		logger.info("monitoring server socket '{}' for incoming connections;", server_fd());
 		// Don't let the destructor close the file descriptor
 		server_fd(-1);
 	}
@@ -89,6 +88,12 @@ struct Server::ServerSocketPrivate {
 	void start_listening() {
 		// Only one instance ever
 		if(currently_listening.exchange(true, std::memory_order_acq_rel)) { return; }
+
+#ifdef DEBUG
+		std::ostringstream thread_id;
+		thread_id << std::this_thread::get_id();
+		logger.info("Accept thread started in thread id '{}';", thread_id.str());
+#endif
 
 		// Go until told to stop
 		while(!stop) {
@@ -167,6 +172,7 @@ struct Server::ServerSocketPrivate {
 						result->ai_socktype,
 						result->ai_protocol);
 
+#ifdef DEBUG
 			// Translate the resolved address into human readable form
 			std::unique_ptr<char> str_addr{nullptr};
 			switch(result->ai_family) {
@@ -188,15 +194,22 @@ struct Server::ServerSocketPrivate {
 				}
 				default: logger.warn("unable to translate unknown socket family '{}' to human-readable address;", result->ai_family);
 			}
+#endif
 
 			// Attempt to bind socket to resolved address and port
 			if(bind(server_socket(), result->ai_addr, result->ai_addrlen) != 0) {
-				if(str_addr != nullptr) logger.warn("unable to bind socket '{}' to address '{}';", server_socket(), str_addr.get());
-				else logger.warn("unable to bind socket '{}';", server_socket());
+#ifdef DEBUG
+				logger.warn("unable to bind socket '{}' to address '{}';", server_socket(), str_addr.get());
+#else
+				logger.warn("unable to bind socket '{}';", server_socket());
+#endif
 				continue;
 			} else {
-				if(str_addr != nullptr) logger.info("successfully bound socket '{}' to address '{}';", server_socket(), str_addr.get());
-				else logger.info("successfully bound socket '{}';", server_socket());
+#ifdef DEBUG
+				logger.info("successfully bound socket '{}' to address '{}';", server_socket(), str_addr.get());
+#else
+				logger.info("successfully bound socket '{}';", server_socket());
+#endif
 			}
 
 			// Ready up to listen on the new socket
