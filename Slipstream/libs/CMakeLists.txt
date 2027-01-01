@@ -16,15 +16,17 @@ target_include_directories(
 # Options library
 
 # # Regitser library
-add_library(slipstreamoptions INTERFACE)
+add_library(slipstreamoptions options/options.cpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::slipstreamoptions ALIAS slipstreamoptions)
+# # Link to fmt (vendor)
+target_link_libraries(slipstreamoptions PUBLIC fmt::fmt)
 # # Link to root project options
-target_link_libraries(slipstreamoptions INTERFACE project_options)
+target_link_libraries(slipstreamoptions PUBLIC project_options)
 # # Expose the 'include' folder to linkers
 target_include_directories(
   slipstreamoptions
-  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/options/include>)
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/options/include>)
 
 # Logger initialization library
 
