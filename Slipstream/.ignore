@@ -1,0 +1,5 @@
+# Ignore all vendor pull-ins
+vendor/
+
+# gitignore overrides
+!logs/
