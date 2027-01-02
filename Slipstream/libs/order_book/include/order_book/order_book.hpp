@@ -1,8 +1,23 @@
+#include <cstddef>
 
-
+/**
+ * Order-book implementation
+ */
 class OrderBook {
   public:
+	/**
+	 * Defaults
+	 */
 	OrderBook();
+	~OrderBook();
 
-	void say_hello() const;
+  private:
+	/**
+	 * Unix epoc nanoseconds as the tick counter
+	 */
+	std::size_t tick_ns{0};
+
+	/**
+	 * Permanent storage for active orders
+	 */
 };

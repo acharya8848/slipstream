@@ -1,6 +1,5 @@
 #include "order_book/order_book.hpp"
-#include <iostream>
 
+// Default constructor + destructor
 OrderBook::OrderBook() {}
-
-void OrderBook::say_hello() const { std::cout << "Hello from order_book!" << std::endl; }
+OrderBook::~OrderBook() {}
