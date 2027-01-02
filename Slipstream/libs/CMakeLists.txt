@@ -107,6 +107,30 @@ target_link_libraries(connman PUBLIC project_options)
 target_include_directories(
   connman PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/connman/include>)
 
+# Utils library
+
+# # Register library
+add_library(utils utils/hash.cpp)
+# # Alias the library for easy use later on
+add_library(Slipstream::utils ALIAS utils)
+# # Link to spdlog (vendor)
+target_link_libraries(utils PUBLIC spdlog::spdlog)
+# # Link to OS library
+target_link_libraries(utils PUBLIC os)
+# # Link to spsc_queue library
+target_link_libraries(utils PUBLIC spsc_queue)
+# # Link to Data library
+target_link_libraries(utils PUBLIC slipstreamdata)
+# # Link to Options library
+target_link_libraries(utils PUBLIC slipstreamoptions)
+# # Link to logger
+target_link_libraries(utils PUBLIC logger)
+# # Link to root project options
+target_link_libraries(utils PUBLIC project_options)
+# # Expose the 'include' folder to linkers
+target_include_directories(
+  utils PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/utils/include>)
+
 # Order book library
 
 # # Register library
