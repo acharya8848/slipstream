@@ -113,6 +113,20 @@ target_include_directories(
 add_library(order_book order_book/order_book.cpp)
 # # Alias the library for easy use later on
 add_library(Slipstream::order_book ALIAS order_book)
+# # Link to fmt (vendor)
+target_link_libraries(order_book PUBLIC fmt::fmt)
+# # Link to spdlog (vendor)
+target_link_libraries(order_book PUBLIC spdlog::spdlog)
+# # Link to OS library
+target_link_libraries(order_book PUBLIC os)
+# # Link to spsc_queue library
+target_link_libraries(order_book PUBLIC spsc_queue)
+# # Link to Data library
+target_link_libraries(order_book PUBLIC slipstreamdata)
+# # Link to Options library
+target_link_libraries(order_book PUBLIC slipstreamoptions)
+# # Link to logger
+target_link_libraries(order_book PUBLIC logger)
 # # Link to root project options
 target_link_libraries(order_book PUBLIC project_options)
 # # Expose the 'include' folder to linkers

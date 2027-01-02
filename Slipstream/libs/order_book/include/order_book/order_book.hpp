@@ -1,9 +1,18 @@
 #include <cstddef>
+#include <cstdint>
+#include <unordered_map>
+
+#include "data/data.hpp"
 
 /**
  * Order-book implementation
  */
 class OrderBook {
+  public:
+	// A pseudo ID for orders
+	using QuotePID = uint16_t;
+	// Hash type for symbol string
+
   public:
 	/**
 	 * Defaults
@@ -15,9 +24,19 @@ class OrderBook {
 	/**
 	 * Unix epoc nanoseconds as the tick counter
 	 */
-	std::size_t tick_ns{0};
+	size_t tick_ns;
 
 	/**
-	 * Permanent storage for active orders
+	 * Simple counter (no mt please)
+	 */
+	QuotePID order_counter;
+
+	/**
+	 * Permanent storage for all active orders
+	 */
+	std::unordered_map<QuotePID, SlipStreamData::Quote> quote_storage;
+
+	/**
+	 * Quote indices
 	 */
 };
