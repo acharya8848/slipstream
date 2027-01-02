@@ -47,7 +47,15 @@ class SPSCQueue {
 	 * Check if we can start writing data
 	 * @returns true if writing is permitted, false otherwise
 	 */
-	inline bool write_ready() const { return ((read_head != write_head) || (static_cast<bool>(read_light) ^ static_cast<bool>(write_light))); }
+	inline bool write_ready() const {
+#ifdef DEBUG
+		bool heads_overlap = (read_head != write_head);
+		bool cycles_overlap = static_cast<bool>(read_light) ^ static_cast<bool>(write_light);
+		return (heads_overlap || cycles_overlap);
+#else
+		return ((read_head != write_head) || (static_cast<bool>(read_light) ^ static_cast<bool>(write_light)));
+#endif
+	}
 
 	/**
 	 * Block until we're ready to push new data into the queue
@@ -65,7 +73,17 @@ class SPSCQueue {
 	/**
 	 * Raw access to the current write queue position
 	 */
-	std::byte *raw_write_location() { return reinterpret_cast<std::byte *>(&circular_buffer[write_head]); }
+	std::byte *raw_write_location() {
+#ifdef DEBUG
+		size_t	   current_write_head = write_head;
+		E		  *current_write_element_ptr = &circular_buffer[current_write_head];
+		std::byte *current_write_element_raw_ptr = reinterpret_cast<std::byte *>(current_write_element_ptr);
+
+		return current_write_element_raw_ptr;
+#else
+		return reinterpret_cast<std::byte *>(&circular_buffer[write_head]);
+#endif
+	}
 
 	/**
 	 * Move write head by one step
@@ -92,11 +110,13 @@ class SPSCQueue {
 	 * @returns true if reading is permitted, false otherwise
 	 */
 	inline bool read_ready() const {
-		// bool heads_overlap = (read_head != write_head);
-		// bool cycles_overlap = static_cast<bool>(read_light) ^ static_cast<bool>(write_light);
-		// return (heads_overlap || !cycles_overlap);
-
+#ifdef DEBUG
+		bool heads_overlap = (read_head != write_head);
+		bool cycles_overlap = static_cast<bool>(read_light) ^ static_cast<bool>(write_light);
+		return (heads_overlap || !cycles_overlap);
+#else
 		return ((read_head != write_head) || !(static_cast<bool>(read_light) ^ static_cast<bool>(write_light)));
+#endif
 	}
 
 	/**
